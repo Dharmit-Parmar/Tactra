@@ -429,7 +429,7 @@ struct Editor: View {
           }.disabled(updates.busy)
         }
         Text(
-          "Tactra checks GitHub when you open the app or reconnect. Updating builds the latest main branch and restarts Tactra. Save any gesture edits first."
+          "Tactra checks GitHub when you open the app or reconnect. Updates download a published release and restart Tactra. Save any gesture edits first."
         ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         settingsGroup {
           HStack {
@@ -450,9 +450,9 @@ struct Editor: View {
               }
             }.frame(maxWidth: 490)
             Text(
-              "Opens a separate copy with your saved settings. Quit it and reopen the app highlighted in Finder to return."
+              "Installing a version replaces this copy of Tactra. Your preferences are shared across versions."
             ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Build and Open Version") { updates.run(.history) }.disabled(
+            Button("Install Selected Version") { updates.run(.history) }.disabled(
               s.keyDown || s.teaching || updates.selected.isEmpty)
           }
         }.disabled(updates.busy)
@@ -485,12 +485,18 @@ struct Editor: View {
           feel("Gestures", "Haptics on gesture match")
         }
         settingsGroup {
+          HStack {
+            Label("Accessibility", systemImage: "hand.raised").font(.headline)
+            Spacer()
+            Text(s.trusted ? "Allowed" : "Off").foregroundStyle(.secondary)
+            Button("Open Accessibility Settings…") { s.requestAccess() }
+          }
           if !s.trusted {
             Label("Foreground only", systemImage: "lock.fill").font(.headline)
             Text("Allow Accessibility to use gestures in other apps and control media.").font(
               .subheadline
             ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Allow Tactra…") { s.requestAccess() }
+
           } else if s.localOnly {
             Button("Retry background control") { s.refreshAccess() }
           } else {

@@ -1,3 +1,4 @@
+import Foundation
 import Network
 import SwiftUI
 
@@ -29,55 +30,68 @@ import SwiftUI
     if Date().timeIntervalSince(lastCheck) > 10 { run() }
   }
 
+  struct Release: Decodable {
+    struct Asset: Decodable { let name: String; let digest: String? }
+    let tag_name: String
+    let published_at: String?
+    let prerelease, draft: Bool
+    let assets: [Asset]
+  }
+  private var hashes = [String: String]()
+  static let package = "Tactra-macOS.zip"
+
   func run(_ action: Action = .check) {
-    guard !busy, let script = Bundle.main.url(forResource: "update", withExtension: "sh") else {
-      return
-    }
-    let root = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-    let revision = action == .history ? selected : action == .install ? available : installed
-    guard let revision else { return }
-    if action == .check { lastCheck = Date() }
+    guard !busy else { return }
     busy = true
-    status = action == .install || action == .history ? "Building the update…" : "Checking GitHub…"
     Task {
+      defer { busy = false }
+      if action == .check || action == .versions {
+        lastCheck = Date()
+        status = "Checking GitHub…"
+        do {
+          let url = URL(string: "https://api.github.com/repos/Dharmit-Parmar/Tactra/releases?per_page=50")!
+          let (data, response) = try await URLSession.shared.data(from: url)
+          guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+          let releases = try JSONDecoder().decode([Release].self, from: data)
+          var builds = [String]()
+          hashes.removeAll()
+          for release in releases where !release.draft && !release.prerelease {
+            let id = String(release.tag_name.dropFirst(6))
+            guard release.tag_name == "build-" + id, id.utf8.count == 40, id.allSatisfy(\.isHexDigit),
+              let digest = release.assets.first(where: { $0.name == Self.package })?.digest,
+              digest.hasPrefix("sha256:"), digest.count == 71, digest.dropFirst(7).allSatisfy(\.isHexDigit)
+            else { continue }
+            hashes[id] = String(digest.dropFirst(7))
+            builds.append(id + " " + (release.published_at ?? "").prefix(10) + " Tactra")
+          }
+          let latest = builds.first.map { String($0.prefix(40)) }
+          available = latest == installed ? nil : latest
+          versions = builds.filter { !$0.hasPrefix(installed) }
+          selected = String(versions.first?.prefix(40) ?? "")
+          status = available.map { "Update available · " + $0.prefix(7) }
+            ?? (latest == nil ? "No compatible release published yet." : "Tactra is up to date.")
+        } catch { status = "Couldn’t check GitHub. " + error.localizedDescription }
+        return
+      }
+      guard let id = action == .history ? selected : available, let hash = hashes[id],
+        let script = Bundle.main.url(forResource: "update", withExtension: "sh")
+      else { status = "Check for updates again."; return }
+      let app = Bundle.main.bundleURL.path
+      let package = Self.package
+      status = "Downloading and verifying Tactra…"
       let result = await Task.detached(priority: .utility) {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [script.path, action.rawValue, revision]
-        process.currentDirectoryURL = root
+        process.arguments = [script.path, app, id, package, hash]
         process.standardOutput = output
         do { try process.run() } catch { return "Couldn’t start the updater." }
         let data = output.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
-        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+        return process.terminationStatus == 0 ? "installed" : String(decoding: data, as: UTF8.self)
       }.value
-      busy = false
-      if action == .versions && result.hasPrefix("versions") {
-        versions = result.components(separatedBy: "\n").dropFirst().filter { line in
-          let id = String(line.prefix(40))
-          return id.count == 40 && id.allSatisfy { $0.isHexDigit } && id != installed
-        }
-        selected = String(versions.first?.prefix(40) ?? "")
-        status = versions.isEmpty ? "No other builds available." : "Choose a build below."
-        return
-      }
-      switch result {
-      case "installed": NSApp.terminate(nil)
-      case "current":
-        available = nil
-        status = "Tactra is up to date."
-      case "ahead":
-        available = nil
-        status = "This checkout is ahead of GitHub."
-      default:
-        if result.count == 40 && result.allSatisfy({ $0.isHexDigit }) {
-          available = result
-          status = "Update available · " + result.prefix(7)
-        } else {
-          status = result.isEmpty ? "Couldn’t complete the update. Try again." : result
-        }
-      }
+      if result == "installed" { NSApp.terminate(nil) }
+      else { status = result.isEmpty ? "Update failed. Try the installer from GitHub." : result }
     }
   }
 }

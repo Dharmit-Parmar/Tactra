@@ -36,3 +36,7 @@ xcuserdata/
 /PRODUCT.md
 /.graphifyignore
 /graphify-out/
+/windows/bin/
+/windows/obj/
+/tests/windows/bin/
+/tests/windows/obj/

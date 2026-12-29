@@ -307,12 +307,10 @@ final class Store: ObservableObject {
 
   func requestAccess() {
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-    if AXIsProcessTrustedWithOptions(options as CFDictionary) {
-      refreshAccess()
-      return
-    }
+    if !AXIsProcessTrusted() { _ = AXIsProcessTrustedWithOptions(options as CFDictionary) }
     NSWorkspace.shared.open(
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    if AXIsProcessTrusted() { refreshAccess(); return }
     permissionTimer?.invalidate()
     let deadline = Date().addingTimeInterval(120)
     permissionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) {

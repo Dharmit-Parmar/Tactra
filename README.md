@@ -1,6 +1,7 @@
 <div align="center">
   <img src="docs/icon.png" width="96" alt="">
   <h1>Tactra</h1>
+  <p>By <a href="https://github.com/Dharmit-Parmar">Dharmit Parmar</a></p>
   <p>Draw a shortcut to open an app. Slide along the trackpad edges to adjust sound and light.</p>
   <p><a href="#quick-start">Quick start</a> · <a href="#gesture-guide">Gesture guide</a> · <a href="#compatibility">Compatibility</a> · <a href="#development">Development</a></p>
 </div>
@@ -11,28 +12,26 @@ Tactra gives your most frequent actions a fixed place on the trackpad. Hold **�
 
 ## Quick start
 
-On a Mac with a trackpad, install the [Rust toolchain](https://rustup.rs/) and Apple’s Command Line Tools with the macOS 26 SDK or newer. Run `xcode-select --install` if you need the Apple tools.
+| Download | Install |
+| --- | --- |
+| [Mac · Apple silicon and Intel](https://github.com/Dharmit-Parmar/Tactra/releases/latest/download/Tactra.dmg) | Open the disk image, drag **Tactra** onto **Applications**, eject the image and launch Tactra from Applications. |
+| [Windows · x64](https://github.com/Dharmit-Parmar/Tactra/releases/latest/download/Tactra-Setup-x64.exe) | Run setup, finish installation and open **Tactra** from Start. See the [Windows quick start](#windows-quick-start). |
 
-```sh
-git clone https://github.com/Dharmit-Parmar/Tactra.git
-cd Tactra
-./build.sh
-open build/Tactra.app
-```
+These preview builds are ad hoc signed on macOS and unsigned on Windows. Gatekeeper or SmartScreen may block installation. Only use downloads you trust from the [official releases](https://github.com/Dharmit-Parmar/Tactra/releases).
+
+### First gesture on Mac
 
 1. Turn on the switch beside **Tactra** and keep its window in front.
 2. Hold **⌘** and draw a capital **L** with one finger near the center. Move down, then right, without clicking.
 3. Release **⌘** to open Calculator. Fresh installations include this gesture.
 
-For background use, open **General** and grant Tactra access in **System Settings → Privacy & Security → Accessibility**. Select the exact copy of `build/Tactra.app` you launched. Close the editor with **⌘W** and use the menu bar icon to reopen it, pause gestures, or quit.
+For background control, choose **General → Open Accessibility Settings**. Turn Tactra on or off in **Privacy & Security → Accessibility**. The shortcut stays visible after approval. Close the editor with **⌘W** and use the menu bar icon to reopen it, pause gestures or quit.
 
-## Updating on macOS
+## Updates
 
-Open **Updates** to see the installed Git commit. Tactra checks the public GitHub main branch when the editor opens and the network reconnects. **Check for Updates** runs a manual check. A **New** badge appears beside Updates when a newer build is available.
+Tactra checks GitHub Releases when it opens and reconnects. In **Updates**, use **Check for Updates** at any time. Save your edits and choose **Update the App**. The app verifies the download against GitHub’s SHA-256 digest. On Mac it replaces the app in a writable folder and restarts. On Windows it opens setup. Complete the installer to reopen Tactra. No Git checkout, developer tools or administrator installation is needed for a per-user copy.
 
-Save your gesture edits and choose **Update the App**. Tactra builds the selected revision in a temporary folder, verifies its ad hoc signature, fast-forwards the local main branch, and restarts. Keep the app in the checkout’s build folder. Local edits or diverging commits can block installation.
-
-Under **Updates → Version history**, choose **Load Versions** to list commits on GitHub main that contain a build script. Pick a date and commit ID, then choose **Build and Open Version**. The app builds a separate copy under `build/Versions` and highlights your current app in Finder. Both builds share preferences. Quit the older build and reopen the highlighted app to return.
+**Version history** lets you install an earlier compatible release from the most recent 50 releases. Versions share local preferences. New settings may be unreadable by older builds. The first release has no earlier version to select.
 
 ## Gesture guide
 
@@ -65,16 +64,26 @@ Floating indicators show the current level or selected app. Haptics are optional
 
 | Platform | Support |
 | --- | --- |
-| macOS 14+ | Primary implementation. The build targets the current Mac’s CPU architecture. Native Liquid Glass overlays require macOS 26+. Earlier versions use AppKit materials. |
-| Windows x64 | Experimental Win32 launcher. Hold **Right Ctrl** and draw with the pointer to record or replay an app shortcut. Minimize to keep listening. |
+| macOS 14+ | Primary implementation. Release downloads are universal. Native Liquid Glass overlays require macOS 26+. Earlier versions use AppKit materials. |
+| Windows 10 build 19041+ or 11, x64 | Experimental desktop build. Precision Touchpad reports are required for physical zones and finger counts. Relative mouse input supports drawings. Windows 11 can use Mica. |
 | Hardware | Display brightness targets the built-in panel. Keyboard lighting and haptics require compatible hardware. Volume control depends on the active audio output. |
 
 > [!IMPORTANT]
 > Tactra uses private macOS interfaces for raw trackpad input, display brightness, and keyboard lighting. System updates can affect those features. The local build uses an ad hoc signature, so macOS may ask you to renew Accessibility access after a rebuild.
 
+## Windows quick start
+
+Open `Tactra.exe` and enable gestures. On a fresh profile, hold **Right Ctrl**, draw an L starting near the center, and release the key to open Calculator. Use **Record gesture** to teach your own shortcut. Choose an executable or media action, then save.
+
+- Slide vertically along the left edge for volume and the right edge for screen brightness. Changing one side swaps the other. Keyboard lights share the brightness edge with a different finger count.
+- Start near the top center to select an app. Slide sideways and lift to open it. Move inward to cancel, or press Escape. Configure the bottom strip separately in **App strips**.
+- **Ctrl+W** hides the editor. Double-click the tray icon to reopen it or use its menu to pause or quit.
+
+Touchpad support depends on the driver exposing contact reports. The display must support WMI brightness. Keyboard lighting requires a compatible LampArray keyboard and haptics require an exposed touchpad click actuator. The Windows build is unsigned and still needs hardware testing.
+
 ## Privacy and troubleshooting
 
-Gesture matching runs locally. macOS stores rules and settings in the `dev.tactra.desktop` preferences domain. Windows saves gestures in `%LOCALAPPDATA%\Tactra\gestures.txt`.
+Gesture matching runs locally. macOS stores rules and settings in the `dev.tactra.desktop` preferences domain. Windows saves settings in `%LOCALAPPDATA%\Tactra\settings.json` and imports older `gestures.txt` rules on first use. Both clients contact GitHub for release metadata and downloads.
 
 - **Works only in front?** Check Accessibility access for the running copy and confirm gestures are enabled.
 - **A strip opens while drawing?** Start closer to the center or reduce the strip depth. Tactra allows a small margin beyond each edge.
@@ -82,22 +91,40 @@ Gesture matching runs locally. macOS stores rules and settings in the `dev.tactr
 
 ## Development
 
-The [Rust library](src/lib.rs) scores gesture paths. The [macOS client](mac/) uses SwiftUI and AppKit for editing, input handling, and feedback. The [Windows client](windows/) uses Rust and Win32.
+On a Mac with a trackpad, install the [Rust toolchain](https://rustup.rs/) and Apple’s Command Line Tools with the macOS 26 SDK or newer. Run `xcode-select --install` if you need the Apple tools.
+
+```sh
+git clone https://github.com/Dharmit-Parmar/Tactra.git
+cd Tactra
+./build.sh
+open build/Tactra.app
+```
+
+
+The [Rust library](src/lib.rs) scores gesture paths. The [macOS client](mac/) uses SwiftUI and AppKit for editing, input handling, and feedback. The [Windows client](windows/) uses WPF on .NET 10, Win32 Raw Input and the same Rust library.
 
 Run `./check.sh` on macOS for the Rust tests, Swift recognition checks, and simulated gesture sequences. Run `cargo test --lib` for the shared recognizer alone. Physical trackpad behavior, haptic feedback, and permission prompts need testing on a Mac.
 
 <details>
 <summary>Build the experimental Windows client</summary>
 
-Install LLVM-MinGW and add its bin directory to your PATH. From a POSIX shell at the project root, run
+On Windows, install the .NET 10 SDK, Rust for x64 MSVC, and Visual Studio Build Tools with the C++ workload and Windows SDK. Run `./windows/build.ps1` in PowerShell from the repository root. The app itself contains no C++ source.
+
+To cross-compile on macOS, install the .NET 10 SDK, Rust and LLVM-MinGW. Add LLVM-MinGW's bin directory to PATH, then run
 
 ```sh
 rustup target add x86_64-pc-windows-gnullvm
 ./windows/build.sh
 ```
 
-The executable is written to `build/Tactra.exe`. On Windows, select a program, hold Right Ctrl, draw, and release to save. Enable gestures and repeat to launch.
+The self-contained executable is written to `build/Tactra.exe`. On macOS, run `./windows/check.sh` to exercise the Windows gesture logic with the Rust matcher.
+
+Run `makensis windows/setup.nsi` after building the Windows executable to create setup. For a universal Mac installer, add the second Rust target and run `./mac/package.sh`, then `./tests/update-mac.sh`.
 
 </details>
+
+### Publishing
+
+The [release workflow](.github/workflows/release.yml) builds both platforms on pushes to main. Once checks pass for the current tip, it publishes the DMG, Windows setup and Mac update ZIP together. A failed build leaves the existing release available.
 
 When reporting a missed gesture, include your OS version, trackpad model, starting edge, finger count, and whether the editor was open.
