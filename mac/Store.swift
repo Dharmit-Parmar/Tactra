@@ -17,6 +17,7 @@ final class Store: ObservableObject {
   }
   @Published var page = "Gestures"
   @Published var stripRow = 0
+  @Published var stripAppearance = false
   @Published var regions = Regions() {
     didSet {
       if regions.valid {
@@ -66,6 +67,87 @@ final class Store: ObservableObject {
   private var origin = NSPoint.zero
   private var slot: Int?
   private var activeRow = 0
+  private var motion = StripMotion()
+  @Published var stripStyles: [StripStyle] = {
+    if let data = UserDefaults.standard.data(forKey: "stripStyles"),
+      let saved = try? JSONDecoder().decode([StripStyle].self, from: data),
+      saved.count == 2 && saved.allSatisfy({ $0.valid })
+    {
+      return saved
+    }
+    return [StripStyle(), StripStyle()]
+  }()
+  {
+    didSet {
+      UserDefaults.standard.set(try? JSONEncoder().encode(stripStyles), forKey: "stripStyles")
+    }
+  }
+  @Published var routingError = ""
+  func side(_ level: String) -> String {
+    if let rule = rules.first(where: { $0.level == level }) { return rule.zone }
+    let other = rules.first(where: { $0.level != nil })?.zone
+    if let other { return other == "Right" ? "Left" : "Right" }
+    return level == "Volume" ? "Left" : "Right"
+  }
+  func fingers(_ level: String) -> Int {
+    rules.first(where: { $0.level == level })?.trace.fingers ?? 1
+  }
+  @Published var keyboardChoice = UserDefaults.standard.integer(forKey: "keyboardChoice") {
+    didSet { UserDefaults.standard.set(keyboardChoice, forKey: "keyboardChoice") }
+  }
+  var keyboardCount: Int {
+    let display = fingers("Brightness")
+    if (1...3).contains(keyboardChoice) && keyboardChoice != display { return keyboardChoice }
+    return display == 2 ? 3 : 2
+  }
+
+  // Move both directions and the opposite control in one preferences write.
+  func route(_ level: String, to edge: String, count: Int) {
+    guard !corrupt, (1...3).contains(count), ["Left", "Right"].contains(edge) else { return }
+    var next = rules
+    for template in Rule.defaults
+    where template.level == level
+      && !next.contains(where: { $0.level == template.level && $0.action == template.action })
+    {
+      var restored = template
+      restored.id = UUID()
+      next.append(restored)
+    }
+    assign(&next, level, edge, count)
+    guard persist(next) else { return }
+    if let saved = next.first(where: { $0.id == draft.id }), saved.level != nil {
+      draft.zone = saved.zone
+      draft.trace.fingers = saved.trace.fingers
+    }
+  }
+
+  private func assign(_ next: inout [Rule], _ level: String, _ edge: String, _ count: Int) {
+    for i in next.indices {
+      guard let name = next[i].level else { continue }
+      next[i].zone = name == level ? edge : (edge == "Left" ? "Right" : "Left")
+      if name == level { next[i].trace.fingers = count }
+    }
+  }
+
+  private func persist(_ next: [Rule]) -> Bool {
+    for rule in next where rule.level != nil {
+      if let conflict = next.first(where: { rule.conflicts(with: $0) }) {
+        routingError =
+          "Already assigned to " + conflict.name
+          + ". Choose another finger count or edit the gesture."
+        message = routingError
+        return false
+      }
+    }
+    guard let data = try? JSONEncoder().encode(next) else {
+      message = "Save failed"
+      return false
+    }
+    routingError = ""
+    UserDefaults.standard.set(data, forKey: "rules")
+    rules = next
+    return true
+  }
 
   @Published var volumeSpeed = speed("volumeSpeed") {
     didSet { UserDefaults.standard.set(volumeSpeed, forKey: "volumeSpeed") }
@@ -289,10 +371,6 @@ final class Store: ObservableObject {
       message = "Saved data unreadable. Changes blocked."
       return
     }
-    if !delete, let conflict = rules.first(where: { draft.conflicts(with: $0) }) {
-      message = "Already assigned to \(conflict.name). Change the region, fingers or shape."
-      return
-    }
     var next = rules
     if delete {
       next.removeAll { $0.id == draft.id }
@@ -301,12 +379,15 @@ final class Store: ObservableObject {
     } else {
       next.append(draft)
     }
-    guard let data = try? JSONEncoder().encode(next) else {
-      message = "Save failed"
-      return
+    if !delete {
+      if let level = draft.level {
+        assign(&next, level, draft.zone, draft.trace.fingers)
+      } else if let conflict = next.first(where: { draft.conflicts(with: $0) }) {
+        message = "Already assigned to " + conflict.name
+        return
+      }
     }
-    UserDefaults.standard.set(data, forKey: "rules")
-    rules = next
+    guard persist(next) else { return }
     select(delete ? rules.first ?? Rule() : draft)
     message = delete ? "Gesture removed" : "Gesture saved"
   }
@@ -393,11 +474,12 @@ final class Store: ObservableObject {
       return
     }
     // A held modifier can span several controls, even with no lift frame.
-    if slide.active, n == 1, let start = live.xy.first {
+    if slide.active, let start = live.xy.first {
       let side = regions.side(x)
       let depth = y < 0.5 ? regions.top : regions.bottom
       let entersStrip =
-        min(y, 1 - y) <= depth + Regions.margin && strips[y < 0.5 ? 0 : 1].count > 0
+        n == stripStyles[y < 0.5 ? 0 : 1].fingers && min(y, 1 - y) <= depth + Regions.margin
+        && strips[y < 0.5 ? 0 : 1].count > 0
         && x >= regions.left && x <= 1 - regions.right
       if (side != nil && side != regions.side(start)) || (entersStrip && abs(x - start) > 0.065) {
         slide = EdgeSlide()
@@ -423,10 +505,11 @@ final class Store: ObservableObject {
       }
       contactID = id
     }
-    if !teaching && keyboardGesture && keyboardLevel != nil && n == 2 && live.fingers == 1
-      && regions.side(x) == "Right" && slot == nil
+    if !teaching && n > live.fingers && slot == nil && live.count > 0
+      && (regions.side(x) != nil || y <= regions.top + Regions.margin
+        || y >= 1 - regions.bottom - Regions.margin)
     {
-      // A second finger can land after the display slide has already started.
+      // A second or third finger can land after a slide has started.
       slide = EdgeSlide()
       live = Trace()
       fallbackDelta = 0
@@ -446,17 +529,32 @@ final class Store: ObservableObject {
       if slot == nil { activeRow = y < 0.5 ? 0 : 1 }
       let strip = strips[activeRow]
       let edge = activeRow == 0 ? "Top" : "Bottom"
+      let style = stripStyles[activeRow]
+      if slot == nil { motion = StripMotion() }
+      if slot != nil && n < style.fingers {
+        if abs(y - 0.5) <= 0.1 {
+          cancelInteraction()
+          Feedback.shared.cancelled()
+        }
+        return
+      }
+      let position = motion.move(x, speed: style.speed, regions: regions)
       let next =
-        n == 1
+        n == style.fingers
         ? stripIndex(
-          x: x, y: y, edge: edge, count: strip.count, tracking: slot != nil, regions: regions) : nil
-      if next == slot && slot != nil { return }
+          x: position, y: y, edge: edge, count: strip.count, tracking: slot != nil, regions: regions
+        ) : nil
+      if let next {
+        let fraction = (position - regions.left) / (1 - regions.left - regions.right)
+        Feedback.shared.hover(fraction * Float(strip.count) - 0.5, index: next)
+        if next == slot { return }
+      }
       if next != slot {
         if let next {
           if diagnostics { NSLog("Hover %@ section %d", edge, next + 1) }
           slot = next
           tick(edge)
-          Feedback.shared.choose(strip.visible, next, top: activeRow == 0)
+          Feedback.shared.choose(strip.visible, next, top: activeRow == 0, style: style)
           let app = strip.apps[next]
           message =
             app.isEmpty
@@ -473,10 +571,12 @@ final class Store: ObservableObject {
     if NSApp.isActive && !slide.active { objectWillChange.send() }
     if !slide.active { live.add(x, y, n) } else if n != live.fingers { return }
     if slot != nil { return }
-    guard !teaching,
+    guard !teaching, let start = live.xy.first, regions.side(start) != nil else { return }
+    let lights = keyboardGesture && keyboardLevel != nil && n == live.fingers && n == keyboardCount
+    guard
       let (action, movement) = slide.update(
         live, x: x, y: y, rules: rules, regions: regions,
-        keyboard: keyboardGesture && keyboardLevel != nil && n == 2)
+        keyboard: lights, keyboardEdge: lights ? side("Brightness") : "Right", keyboardCount: n)
     else {
       return
     }

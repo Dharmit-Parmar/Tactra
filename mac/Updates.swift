@@ -7,6 +7,9 @@ import SwiftUI
   @Published var available: String?
   @Published var busy = false
   @Published var status = "Checking for updates…"
+  @Published var versions = [String]()
+  @Published var selected = ""
+  enum Action: String { case check, install, versions, history }
   private let network = NWPathMonitor()
   private var online: Bool?
   private var lastCheck = Date.distantPast
@@ -26,22 +29,22 @@ import SwiftUI
     if Date().timeIntervalSince(lastCheck) > 10 { run() }
   }
 
-  func run(install: Bool = false) {
+  func run(_ action: Action = .check) {
     guard !busy, let script = Bundle.main.url(forResource: "update", withExtension: "sh") else {
       return
     }
     let root = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
-    let revision = install ? available : installed
+    let revision = action == .history ? selected : action == .install ? available : installed
     guard let revision else { return }
-    lastCheck = Date()
+    if action == .check { lastCheck = Date() }
     busy = true
-    status = install ? "Building the update…" : "Checking GitHub…"
+    status = action == .install || action == .history ? "Building the update…" : "Checking GitHub…"
     Task {
       let result = await Task.detached(priority: .utility) {
         let process = Process()
         let output = Pipe()
         process.executableURL = URL(fileURLWithPath: "/bin/bash")
-        process.arguments = [script.path, install ? "install" : "check", revision]
+        process.arguments = [script.path, action.rawValue, revision]
         process.currentDirectoryURL = root
         process.standardOutput = output
         do { try process.run() } catch { return "Couldn’t start the updater." }
@@ -50,6 +53,15 @@ import SwiftUI
         return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
       }.value
       busy = false
+      if action == .versions && result.hasPrefix("versions") {
+        versions = result.components(separatedBy: "\n").dropFirst().filter { line in
+          let id = String(line.prefix(40))
+          return id.count == 40 && id.allSatisfy { $0.isHexDigit } && id != installed
+        }
+        selected = String(versions.first?.prefix(40) ?? "")
+        status = versions.isEmpty ? "No other builds available." : "Choose a build below."
+        return
+      }
       switch result {
       case "installed": NSApp.terminate(nil)
       case "current":

@@ -424,13 +424,38 @@ struct Editor: View {
           HStack {
             Button("Check for Updates") { updates.run() }
             Spacer()
-            Button("Update the App") { updates.run(install: true) }
+            Button("Update the App") { updates.run(.install) }
               .primaryAction().disabled(updates.available == nil || s.teaching || s.keyDown)
           }.disabled(updates.busy)
         }
         Text(
           "Tactra checks GitHub when you open the app or reconnect. Updating builds the latest main branch and restarts Tactra. Save any gesture edits first."
         ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        settingsGroup {
+          HStack {
+            Text("Version history").font(.headline)
+            Spacer()
+            Button(updates.versions.isEmpty ? "Load Versions" : "Refresh") {
+              updates.run(.versions)
+            }
+          }
+          if !updates.versions.isEmpty {
+            Picker("Build", selection: $updates.selected) {
+              ForEach(updates.versions, id: \.self) { line in
+                let id = String(line.prefix(40))
+                Text(
+                  String(line.dropFirst(41).prefix(10)) + " · " + id.prefix(7) + " · "
+                    + line.dropFirst(52).prefix(32)
+                ).tag(id)
+              }
+            }.frame(maxWidth: 490)
+            Text(
+              "Opens a separate copy with your saved settings. Quit it and reopen the app highlighted in Finder to return."
+            ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Button("Build and Open Version") { updates.run(.history) }.disabled(
+              s.keyDown || s.teaching || updates.selected.isEmpty)
+          }
+        }.disabled(updates.busy)
         Link(
           "View changes on GitHub",
           destination: URL(string: "https://github.com/Dharmit-Parmar/Tactra/commits/main/")!)
@@ -493,13 +518,17 @@ struct Editor: View {
             if Levels.suppressed {
               Text("The backlight is off. Slide up to turn it on.").foregroundStyle(.secondary)
             }
-            Toggle("Two-finger slide on the right edge", isOn: $s.keyboardGesture)
+            Toggle(
+              "Slide on the \(s.side("Brightness").lowercased()) edge", isOn: $s.keyboardGesture)
           }
           if s.keyboardGesture {
+            fingerPicker(
+              Binding(get: { s.keyboardCount }, set: { s.keyboardChoice = $0 }),
+              reserved: s.fingers("Brightness"))
             Text(
-              "Hold \(s.modifier) and slide two fingers up or down. One finger adjusts the display. Both use the width set in Brightness."
-            ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            map("Right")
+              "Display brightness uses \(s.fingers("Brightness")) \(s.fingers("Brightness") == 1 ? "finger" : "fingers") on this edge."
+            ).foregroundStyle(.secondary)
+            map(s.side("Brightness"))
             settingsGroup {
               speedSlider("Sensitivity", icon: "keyboard.fill", value: $s.keyboardSpeed)
               Divider()
@@ -587,20 +616,40 @@ struct Editor: View {
       "Trackpad map, \(edge) edge selected")
   }
 
+  private func fingerPicker(_ count: Binding<Int>, reserved: Int = 0) -> some View {
+    Picker("Fingers", selection: count) {
+      ForEach(1...3, id: \.self) { n in Text("\(n)").tag(n).disabled(n == reserved) }
+    }.pickerStyle(.segmented).frame(width: 200)
+  }
+
   private var levelEditor: some View {
     let volume = s.page == "Volume"
-    let edge = volume ? "Left" : "Right"
+    let edge = s.side(s.page)
     let speed = volume ? $s.volumeSpeed : $s.brightnessSpeed
     return VStack(alignment: .leading, spacing: 18) {
       Text(
         "Hold \(s.modifier) and slide along the \(edge.lowercased()) edge. Move up to increase or down to decrease."
       ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+      HStack {
+        Picker(
+          "Edge",
+          selection: Binding(
+            get: { edge }, set: { s.route(s.page, to: $0, count: s.fingers(s.page)) })
+        ) {
+          Text("Left").tag("Left")
+          Text("Right").tag("Right")
+        }.pickerStyle(.segmented).frame(width: 228)
+        Spacer()
+        fingerPicker(
+          Binding(get: { s.fingers(s.page) }, set: { s.route(s.page, to: edge, count: $0) }))
+      }
+      if !s.routingError.isEmpty { Text(s.routingError).foregroundStyle(.red) }
       map(edge)
       settingsGroup {
         speedSlider(
           "Sensitivity", icon: volume ? "speaker.wave.2.fill" : "sun.max.fill", value: speed)
         Divider()
-        area(edge, volume ? $s.regions.left : $s.regions.right)
+        area(edge, edge == "Left" ? $s.regions.left : $s.regions.right)
         Divider()
         feel(s.page, "Haptics while adjusting \(s.page.lowercased())")
       }
@@ -616,7 +665,7 @@ struct Editor: View {
         Spacer()
         Button("Reset speed and width") {
           speed.wrappedValue = 1
-          if volume { s.regions.left = 0.2 } else { s.regions.right = 0.2 }
+          if edge == "Left" { s.regions.left = 0.2 } else { s.regions.right = 0.2 }
         }
       }
     }
@@ -641,48 +690,80 @@ struct Editor: View {
         Text(
           "Hold \(s.modifier), slide across the \(edge.lowercased()) strip and lift to open. Move into the center to cancel."
         ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack {
+          fingerPicker($s.stripStyles[row].fingers)
+          Spacer()
+          Picker("Customize", selection: $s.stripAppearance) {
+            Text("Apps").tag(false)
+            Text("Appearance & speed").tag(true)
+          }.labelsHidden().pickerStyle(.segmented).frame(width: 260)
+        }
         map(edge)
-        settingsGroup {
-          HStack(spacing: 4) {
-            ForEach(0..<s.strips[row].count, id: \.self) { i in
-              let path = s.strips[row].apps[i]
-              let name =
-                path.isEmpty
-                ? "Add" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-              VStack {
-                Button {
-                  if let url = pickApp() { s.strips[row].apps[i] = url.path }
-                } label: {
-                  VStack {
-                    if path.isEmpty {
-                      Image(systemName: "plus.circle").font(.title).frame(height: 36)
-                    } else {
-                      Image(nsImage: Feedback.shared.icon(path)).resizable().frame(
-                        width: 31, height: 31)
-                    }
-                    Text(name).font(.subheadline).lineLimit(1).truncationMode(.middle).padding(
-                      .horizontal, 4)
-                  }.frame(minWidth: 0, maxWidth: .infinity).frame(height: 72).background(
-                    Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
-                }.buttonStyle(.plain).help("\(edge) section \(i+1) · \(name)")
-                Button("Clear") { s.strips[row].apps[i] = "" }.buttonStyle(.borderless).disabled(
-                  path.isEmpty)
-              }.frame(minWidth: 0, maxWidth: .infinity)
-            }
-            if s.strips[row].count == 0 {
-              Text("Disabled").foregroundStyle(.secondary).frame(maxWidth: .infinity)
-            }
-          }.frame(height: 100)
+        if !s.stripAppearance {
+          settingsGroup {
+            HStack(spacing: 4) {
+              ForEach(0..<s.strips[row].count, id: \.self) { i in
+                let path = s.strips[row].apps[i]
+                let name =
+                  path.isEmpty
+                  ? "Add" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+                VStack {
+                  Button {
+                    if let url = pickApp() { s.strips[row].apps[i] = url.path }
+                  } label: {
+                    VStack {
+                      if path.isEmpty {
+                        Image(systemName: "plus.circle").font(.title).frame(height: 36)
+                      } else {
+                        Image(nsImage: Feedback.shared.icon(path)).resizable().frame(
+                          width: 31, height: 31)
+                      }
+                      Text(name).font(.subheadline).lineLimit(1).truncationMode(.middle).padding(
+                        .horizontal, 4)
+                    }.frame(minWidth: 0, maxWidth: .infinity).frame(height: 72).background(
+                      Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+                  }.buttonStyle(.plain).help("\(edge) section \(i+1) · \(name)")
+                  Button("Clear") { s.strips[row].apps[i] = "" }.buttonStyle(.borderless).disabled(
+                    path.isEmpty)
+                }.frame(minWidth: 0, maxWidth: .infinity)
+              }
+              if s.strips[row].count == 0 {
+                Text("Disabled").foregroundStyle(.secondary).frame(maxWidth: .infinity)
+              }
+            }.frame(height: 100)
 
-          Divider()
-          area(edge, row == 0 ? $s.regions.top : $s.regions.bottom)
-          feel(edge, "Haptics when switching sections")
+            Divider()
+            area(edge, row == 0 ? $s.regions.top : $s.regions.bottom)
+            feel(edge, "Haptics when switching sections")
+          }
+        } else {
+          settingsGroup {
+            stripSlider("Icon size", $s.stripStyles[row].size, 32...80)
+            stripSlider("Spacing", $s.stripStyles[row].spacing, 8...44)
+            stripSlider("Swipe speed", $s.stripStyles[row].speed, 0.5...2)
+            Button("Reset appearance and speed") {
+              let count = s.stripStyles[row].fingers
+              s.stripStyles[row] = StripStyle(fingers: count)
+            }
+          }
         }
       } else {
         ContentUnavailableView(
           "Strip off", systemImage: "rectangle.dashed",
           description: Text("Choose a section count to restore your apps."))
       }
+    }
+  }
+
+  private func stripSlider(_ name: String, _ value: Binding<Double>, _ range: ClosedRange<Double>)
+    -> some View
+  {
+    let speed = range.upperBound == 2
+    return HStack {
+      Text(name).frame(width: 100, alignment: .leading)
+      Slider(value: value, in: range, step: speed ? 0.05 : 2).accessibilityLabel(name)
+      Text(String(format: speed ? "%.2f×" : "%.0f pt", value.wrappedValue)).monospacedDigit().frame(
+        width: 60)
     }
   }
 

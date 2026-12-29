@@ -24,6 +24,12 @@ final class Feedback: ObservableObject {
   }
   func icon(_ path: String) -> NSImage { icons[path] ?? NSWorkspace.shared.icon(forFile: path) }
   @Published var index = 0
+  @Published var position: Float = 0
+  @Published var style = StripStyle()
+  func hover(_ x: Float, index: Int) {
+    let next = min(Float(index) + 0.5, max(Float(index) - 0.5, x))
+    if abs(position - next) > 0.005 { position = next }
+  }
   private var dismissal: Timer?
   private lazy var panel: NSPanel = {
     let p = NSPanel(
@@ -99,13 +105,25 @@ final class Feedback: ObservableObject {
       self?.hide()
     }
   }
-  func choose(_ paths: [String], _ selected: Int, top: Bool) {
+  func choose(_ paths: [String], _ selected: Int, top: Bool, style: StripStyle) {
     dismissal?.invalidate()
-    if escaped { escaped = false }
-    if self.top != top { self.top = top }
-    if apps != paths { apps = paths }
+    if escaped {
+      escaped = false
+      apps = []
+    }
+
+    if panel.isVisible && self.top == top && apps == paths {
+      index = selected
+      return
+    }
+    self.top = top
+    self.style = style
+    apps = paths
     index = selected
-    present(top: top, size: NSSize(width: CGFloat(paths.count * 100 + 24), height: 124))
+    present(
+      top: top,
+      size: NSSize(
+        width: CGFloat(paths.count) * (style.size + style.spacing) + 24, height: style.size + 70))
   }
 }
 
@@ -135,29 +153,32 @@ struct FeedbackView: View {
       } else {
         HStack(spacing: 4) {
           ForEach(hud.apps.indices, id: \.self) { i in
+            let distance = abs(Double(i) - Double(hud.position))
+            let focus = reduceMotion ? 0.0 : max(0, 1 - distance / 1.4)
             let path = hud.apps[i]
             VStack(spacing: 4) {
               if path.isEmpty {
-                Image(systemName: "minus.circle").font(.title).frame(height: 48)
+                Image(systemName: "minus.circle").font(.title).frame(height: hud.style.size)
               } else {
                 Image(nsImage: hud.icon(path)).resizable().frame(
-                  width: 48, height: 48)
+                  width: hud.style.size, height: hud.style.size)
               }
               Text(
                 path.isEmpty
                   ? "Empty" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
               ).lineLimit(1).truncationMode(.middle).font(.subheadline.weight(.medium)).frame(
-                width: 76)
-            }.frame(minWidth: 0, maxWidth: .infinity).scaleEffect(
-              reduceMotion ? 1 : i == hud.index ? 1.12 : abs(i - hud.index) == 1 ? 0.98 : 0.9
-            )
-            .offset(y: reduceMotion || i != hud.index ? 0 : hud.top ? 10 : -10)
-            .frame(maxWidth: .infinity, maxHeight: .infinity).background(
-              i == hud.index ? Color.primary.opacity(0.12) : .clear,
-              in: RoundedRectangle(cornerRadius: 16))
+                width: hud.style.size + hud.style.spacing - 10)
+            }.frame(minWidth: 0, maxWidth: .infinity).scaleEffect(1 + 0.14 * focus)
+              .offset(y: (hud.top ? 1 : -1) * focus * 8)
+              .animation(
+                reduceMotion ? nil : .interactiveSpring(response: 0.115, dampingFraction: 0.94),
+                value: hud.position
+              )
+              .frame(maxWidth: .infinity, maxHeight: .infinity).background(
+                i == hud.index ? Color.primary.opacity(0.12) : .clear,
+                in: RoundedRectangle(cornerRadius: 16))
           }
-        }.padding(9).animation(
-          reduceMotion ? nil : .spring(response: 0.17, dampingFraction: 0.9), value: hud.index)
+        }.padding(12)
       }
     }.frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(.primary)
       .shadow(color: .black.opacity(0.18), radius: 2, y: 1)

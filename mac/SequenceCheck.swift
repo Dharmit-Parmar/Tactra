@@ -23,6 +23,8 @@ enum Levels {
     s.rules = Rule.defaults
     s.regions = Regions()
     s.strips = [AppStrip(["", ""]), AppStrip(["", ""])]
+    s.stripStyles = [StripStyle(), StripStyle()]
+    s.keyboardGesture = false
     s.keyDown = true
     for i: Int32 in 0..<100 {
       let id = i * 4
@@ -63,6 +65,53 @@ enum Levels {
     s.contact(0.9, 0.6, 1, id: 501)
     s.contact(0.9, 0.5, 1, id: 501)
     precondition(Levels.events == ["V+", "V-", "B+"])
+    s.lift()
+    Levels.events.removeAll()
+    for n in 1...3 {
+      s.route("Volume", to: "Right", count: n)
+      s.route("Brightness", to: "Left", count: n)
+      precondition(s.side("Volume") == "Right" && s.side("Brightness") == "Left")
+      precondition(s.keyboardCount != n)
+      s.contact(0.92, 0.5, n)
+      s.contact(0.92, 0.4, n)
+      s.lift()
+      s.contact(0.1, 0.5, n)
+      s.contact(0.1, 0.6, n)
+      s.lift()
+      precondition(Levels.events == ["V+", "B-"])
+      Levels.events.removeAll()
+      s.stripStyles[0].fingers = n
+      s.contact(0.3, 0.05, n)
+      s.contact(0.69, 0.05, n)
+      precondition(Feedback.shared.top && Feedback.shared.index == 1)
+      s.lift()
+    }
+    s.route("Brightness", to: "Right", count: 1)
+    precondition(s.side("Volume") == "Left" && s.fingers("Volume") == 3)
+    s.rules.append(
+      Rule(
+        name: "Custom", zone: "Right", action: "Open app", app: "/Applications/Test.app",
+        trace: Trace(xy: [0.9, 0.7, 0.9, 0.4], fingers: 3)))
+    s.route("Volume", to: "Right", count: 3)
+    precondition(!s.routingError.isEmpty && s.side("Volume") == "Left")
+    s.rules.removeLast()
+    s.stripStyles[0].fingers = 3
+    s.contact(0.35, 0.05, 1)
+    s.contact(0.35, 0.05, 2)
+    s.contact(0.35, 0.05, 3)
+    s.contact(0.35, 0.5, 2)
+    s.lift()
+    precondition(Feedback.shared.escaped)
+    var slow = StripMotion()
+    var fast = StripMotion()
+    for x: Float in [0.3, 0.4] {
+      _ = slow.move(x, speed: 0.5, regions: s.regions)
+      _ = fast.move(x, speed: 2, regions: s.regions)
+    }
+    precondition(
+      fast.move(0.45, speed: 2, regions: s.regions)
+        > slow.move(0.45, speed: 0.5, regions: s.regions))
+    precondition(fast.move(0.1, speed: 2, regions: s.regions) == s.regions.left)
     s.release()
     print("100 rapid sequences passed")
   }

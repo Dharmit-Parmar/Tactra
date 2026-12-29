@@ -8,6 +8,12 @@ import Foundation
     for edge in ["Top", "Bottom"] {
       assert(stripIndex(x: 0.5, y: 0.5, edge: edge, tracking: true, regions: custom) == nil)
     }
+    var swappedKeys = EdgeSlide()
+    let leftKeys = Trace(xy: [0.1, 0.7, 0.1, 0.5], fingers: 3)
+    assert(
+      swappedKeys.update(
+        leftKeys, x: 0.1, y: 0.5, rules: [], keyboard: true, keyboardEdge: "Left", keyboardCount: 3)?
+        .0 == "Keyboard lights")
     var keys = EdgeSlide()
     let fingers = Trace(xy: [0.95, 0.6, 0.95, 0.5], fingers: 2)
     assert(keys.update(fingers, x: 0.95, y: 0.5, rules: []) == nil)

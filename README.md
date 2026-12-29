@@ -32,9 +32,11 @@ Open **Updates** to see the installed Git commit. Tactra checks the public GitHu
 
 Save your gesture edits and choose **Update the App**. Tactra builds the selected revision in a temporary folder, verifies its ad hoc signature, fast-forwards the local main branch, and restarts. Keep the app in the checkout’s build folder. Local edits or diverging commits can block installation.
 
+Under **Updates → Version history**, choose **Load Versions** to list commits on GitHub main that contain a build script. Pick a date and commit ID, then choose **Build and Open Version**. The app builds a separate copy under `build/Versions` and highlights your current app in Finder. Both builds share preferences. Quit the older build and reopen the highlighted app to return.
+
 ## Gesture guide
 
-Hold the configured modifier for each action. Command is the default.
+These are the default assignments. Hold the configured modifier for each action. Command is the default.
 
 | Where | Gesture | Result |
 | --- | --- | --- |
@@ -52,9 +54,9 @@ Press **⌘N**, choose **Open app**, and pick an application. Select **Record ge
 
 ### Set up the edges
 
-- **App strips** can run together. Choose **Top** or **Bottom**, assign 1–8 sections independently, or turn either strip off. Reducing the count keeps hidden assignments for later.
-- **Volume** and **Brightness** each have a sensitivity slider. Each edge can occupy 8–32% of its trackpad dimension. Side controls take priority at the corners.
-- **Keyboard lights** shares the right edge with display brightness. Enable its two-finger gesture and choose a separate sensitivity.
+- **App strips** can run together. Choose **Top** or **Bottom**, assign 1–8 sections independently, or turn either strip off. Reducing the count keeps hidden assignments for later. Each strip has its own finger count. Use **Appearance & speed** to change icon size, spacing, and how far a swipe moves the selection.
+- **Volume** and **Brightness** each support one, two or three fingers. Changing one edge swaps both controls. Each edge can occupy 8–32% of its trackpad dimension. Side controls take priority at the corners.
+- **Keyboard lights** follows the display brightness edge and uses a different finger count. Choose a separate sensitivity.
 - **General** lets you change the modifier, adjust matching tolerance, and pause pointer movement during gestures. Turn pointer pause off if you need to move an attached mouse while holding the modifier.
 
 Floating indicators show the current level or selected app. Haptics are optional and start disabled.

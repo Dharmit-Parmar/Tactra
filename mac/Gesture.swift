@@ -78,6 +78,14 @@ struct Rule: Identifiable, Codable {
     if trace.vertical != 0 && trace.vertical == other.trace.vertical { return true }
     return tactra_score(trace.xy, trace.count, other.trace.xy, other.trace.count) < 0.05
   }
+  var level: String? {
+    guard ["Left", "Right"].contains(zone), trace.vertical != 0 else { return nil }
+    switch action {
+    case "Volume up", "Volume down": return "Volume"
+    case "Brightness up", "Brightness down": return "Brightness"
+    default: return nil
+    }
+  }
   static let calculator = Rule(
     name: "L · Calculator", app: "/System/Applications/Calculator.app",
     trace: Trace(xy: [0.32, 0.18, 0.32, 0.82, 0.78, 0.82]))
@@ -142,11 +150,11 @@ struct EdgeSlide {
 
   mutating func update(
     _ trace: Trace, x: Float, y: Float, rules: [Rule], regions: Regions = Regions(),
-    keyboard: Bool = false
+    keyboard: Bool = false, keyboardEdge: String = "Right", keyboardCount: Int = 2
   ) -> (String, Float)? {
     guard let start = trace.xy.first, let side = regions.side(start) else { return nil }
-    let lights = keyboard && trace.fingers == 2 && side == "Right"
-    guard trace.fingers == 1 || lights else { return nil }
+    let lights = keyboard && trace.fingers == keyboardCount && side == keyboardEdge
+    guard (1...3).contains(trace.fingers) else { return nil }
     let delta = (last ?? trace.xy[1]) - y
     if last == nil {
       // Require a more deliberate vertical stroke as the start drifts into the center.
@@ -160,7 +168,8 @@ struct EdgeSlide {
     if lights {
       guard
         !rules.contains(where: {
-          $0.trace.fingers == 2 && ["Right", "Anywhere"].contains($0.zone) && $0.trace.vertical != 0
+          $0.trace.fingers == keyboardCount && [keyboardEdge, "Anywhere"].contains($0.zone)
+            && $0.trace.vertical != 0
         })
       else { return nil }
       last = y
@@ -168,7 +177,7 @@ struct EdgeSlide {
     }
     let direction = delta > 0 ? -1 : 1
     let candidates = rules.filter {
-      $0.zone == side && $0.trace.fingers == 1 && $0.trace.vertical == direction
+      $0.zone == side && $0.trace.fingers == trace.fingers && $0.trace.vertical == direction
     }
     guard candidates.count == 1, let rule = candidates.first,
       ["Volume up", "Volume down", "Brightness up", "Brightness down"].contains(rule.action)
@@ -201,4 +210,33 @@ struct AppStrip: Codable {
     apps = Array((paths + Array(repeating: "", count: 8)).prefix(8))
   }
   var visible: [String] { Array(apps.prefix(count)) }
+}
+
+struct StripStyle: Codable {
+  var fingers = 1
+  var size = 48.0
+  var spacing = 24.0
+  var speed = 1.0
+  var valid: Bool {
+    (1...3).contains(fingers) && (32...80).contains(size) && (8...44).contains(spacing)
+      && (0.5...2).contains(speed)
+  }
+}
+
+struct StripMotion {
+  private var last: Float?
+  private var position: Float = 0
+  mutating func move(_ x: Float, speed: Double, regions: Regions) -> Float {
+    let lower = regions.left
+    let upper = 1 - regions.right
+    if let last {
+      position = min(upper, max(lower, position + (x - last) * Float(speed)))
+      if x <= lower { position = lower }
+      if x >= upper { position = upper }
+    } else {
+      position = x
+    }
+    last = x
+    return position
+  }
 }
