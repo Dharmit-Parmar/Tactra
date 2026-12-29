@@ -36,6 +36,7 @@ final class Store: ObservableObject {
   @Published var haptics = Set(UserDefaults.standard.stringArray(forKey: "haptics") ?? []) {
     didSet { UserDefaults.standard.set(Array(haptics), forKey: "haptics") }
   }
+  var mousePressed = { NSEvent.pressedMouseButtons != 0 }
   private var cancelled = false
   private var lastTick = 0.0
   private func tick(_ feature: String) {
@@ -393,7 +394,7 @@ final class Store: ObservableObject {
   func checkRelease() {
     if !Pad.shared.held {
       release()
-    } else if NSEvent.pressedMouseButtons != 0 && keyDown && !cancelled {
+    } else if mousePressed() && keyDown && !cancelled {
       cancelInteraction()
     } else {
       cursor.holdPosition()
@@ -431,7 +432,7 @@ final class Store: ObservableObject {
 
   func beginStroke() {
     guard !keyDown, enabled || teaching else { return }
-    guard NSEvent.pressedMouseButtons == 0 else { return }
+    guard !mousePressed() else { return }
     cancelled = false
     guard cursor.lockLocally() else {
       message = "Click Tactra first or enable Accessibility for background use."
@@ -464,10 +465,10 @@ final class Store: ObservableObject {
     if !keyDown && Pad.shared.held { beginStroke() }
     guard keyDown else { return }
     if cancelled {
-      guard contactID != id, NSEvent.pressedMouseButtons == 0, cursor.lockLocally() else { return }
+      guard contactID != id, !mousePressed(), cursor.lockLocally() else { return }
       cancelled = false
     }
-    if NSEvent.pressedMouseButtons != 0 {
+    if mousePressed() {
       cancelInteraction()
       return
     }

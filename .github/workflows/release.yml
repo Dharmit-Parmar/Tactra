@@ -16,7 +16,10 @@ jobs:
       - run: rustup target add x86_64-apple-darwin
       - run: ./check.sh
       - run: ./mac/package.sh
-      - run: ./tests/update-mac.sh
+      - name: Verify Mac revision and updater
+        run: |
+          test "$(plutil -extract TactraCommit raw build/Tactra.app/Contents/Info.plist)" = "$GITHUB_SHA"
+          ./tests/update-mac.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Mac
@@ -34,6 +37,8 @@ jobs:
       - run: ./windows/build.ps1
       - name: Test gesture recognition and package setup
         run: |
+          $version = (Get-Item build/Tactra.exe).VersionInfo.ProductVersion
+          if (!$version.EndsWith($env:GITHUB_SHA)) { throw "Wrong Windows build revision $version" }
           dotnet build tests/windows/WindowsCheck.csproj -c Release -o target/checks
           if ($LASTEXITCODE) { throw 'Test build failed' }
           Copy-Item target/runtime/tactra_core.dll target/checks
@@ -73,4 +78,10 @@ jobs:
           fi
           test "$(gh release view "$tag" -R "$repo" --json isDraft -q .isDraft)" = true || exit 0
           gh release upload "$tag" -R "$repo" --clobber Tactra.dmg Tactra-macOS.zip Tactra-Setup-x64.exe
+          release_id=$(gh release view "$tag" -R "$repo" --json databaseId -q .databaseId)
+          gh api "repos/$repo/releases/$release_id/assets" > assets.json
+          for file in Tactra.dmg Tactra-macOS.zip Tactra-Setup-x64.exe; do
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            jq -e --arg file "$file" --arg digest "$digest" 'any(.[]; .name == $file and .digest == $digest)' assets.json
+          done
           gh release edit "$tag" -R "$repo" --draft=false --latest

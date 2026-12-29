@@ -18,6 +18,7 @@ enum Levels {
   @MainActor static func main() {
     _ = NSApplication.shared
     let s = Store()
+    s.mousePressed = { false }
     s.pausePointer = false
     s.enabled = true
     s.rules = Rule.defaults
@@ -112,6 +113,10 @@ enum Levels {
       fast.move(0.45, speed: 2, regions: s.regions)
         > slow.move(0.45, speed: 0.5, regions: s.regions))
     precondition(fast.move(0.1, speed: 2, regions: s.regions) == s.regions.left)
+    s.mousePressed = { true }
+    s.contact(0.1, 0.6, 1, id: 600)
+    s.contact(0.1, 0.4, 1, id: 600)
+    precondition(s.live.count == 0)
     s.release()
     print("100 rapid sequences passed")
   }
