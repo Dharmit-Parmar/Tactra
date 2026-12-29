@@ -128,7 +128,8 @@ struct FeedbackView: View {
             Capsule().fill(.primary.opacity(0.24)).overlay(alignment: .leading) {
               Capsule().fill(.primary).frame(width: geo.size.width * CGFloat(hud.percent) / 100)
             }
-          }.frame(height: 7)
+          }.frame(height: 7).animation(
+            reduceMotion ? nil : .linear(duration: 0.075), value: hud.percent)
           Text("\(hud.percent)%").monospacedDigit().frame(width: 44)
         }.padding(.horizontal, 18)
       } else {
@@ -145,9 +146,10 @@ struct FeedbackView: View {
               Text(
                 path.isEmpty
                   ? "Empty" : URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
-              ).lineLimit(1).font(.headline)
-            }.scaleEffect(
-              reduceMotion ? 1 : i == hud.index ? 1.18 : abs(i - hud.index) == 1 ? 0.98 : 0.9
+              ).lineLimit(1).truncationMode(.middle).font(.subheadline.weight(.medium)).frame(
+                width: 76)
+            }.frame(minWidth: 0, maxWidth: .infinity).scaleEffect(
+              reduceMotion ? 1 : i == hud.index ? 1.12 : abs(i - hud.index) == 1 ? 0.98 : 0.9
             )
             .offset(y: reduceMotion || i != hud.index ? 0 : hud.top ? 10 : -10)
             .frame(maxWidth: .infinity, maxHeight: .infinity).background(

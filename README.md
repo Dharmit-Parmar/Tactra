@@ -26,6 +26,12 @@ open build/Tactra.app
 
 For background use, open **General** and grant Tactra access in **System Settings → Privacy & Security → Accessibility**. Select the exact copy of `build/Tactra.app` you launched. Close the editor with **⌘W** and use the menu bar icon to reopen it, pause gestures, or quit.
 
+## Updating on macOS
+
+Open **Updates** to see the installed Git commit. Tactra checks the public GitHub main branch when the editor opens and the network reconnects. **Check for Updates** runs a manual check. A **New** badge appears beside Updates when a newer build is available.
+
+Save your gesture edits and choose **Update the App**. Tactra builds the selected revision in a temporary folder, verifies its ad hoc signature, fast-forwards the local main branch, and restarts. Keep the app in the checkout’s build folder. Local edits or diverging commits can block installation.
+
 ## Gesture guide
 
 Hold the configured modifier for each action. Command is the default.

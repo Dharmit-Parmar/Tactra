@@ -2,6 +2,7 @@ import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
+    Updates.shared.start()
     if let url = Bundle.main.url(forResource: "Tactra", withExtension: "icns"),
       let icon = NSImage(contentsOf: url)
     {
@@ -31,12 +32,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       }
       .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
         note in
-        if (note.object as? NSWindow)?.title == "Tactra" { store.editorVisible = true }
+        if (note.object as? NSWindow)?.title == "Tactra", !store.editorVisible {
+          store.editorVisible = true
+          Updates.shared.opened()
+        }
       }
       .onAppear {
         store.editorVisible = true
         DispatchQueue.main.async {
           store.startTest()
+          Updates.shared.opened()
           NSApp.windows.first(where: { $0.title == "Tactra" })?.makeKeyAndOrderFront(nil)
         }
       }
@@ -170,39 +175,31 @@ struct Ink: View {
 }
 
 private struct PadBackground: View {
-  @Environment(\.colorSchemeContrast) var contrast
   var body: some View {
-    Canvas { context, size in
-      let w = size.width
-      let h = size.height
-      let bounds = CGRect(origin: .zero, size: size)
-      context.fill(
-        Path(bounds),
-        with: .linearGradient(
-          Gradient(colors: [
-            Color(red: 0.09, green: 0.14, blue: 0.36), Color(red: 0.13, green: 0.25, blue: 0.61),
-            Color(red: 0.24, green: 0.14, blue: 0.51),
-          ]), startPoint: .zero, endPoint: CGPoint(x: w, y: h)))
-      guard contrast != .increased else { return }
-      for i in 0..<3 {
-        let offset = CGFloat(i) * 0.16
-        var wave = Path()
-        wave.move(to: CGPoint(x: 0, y: h * (0.24 + offset)))
-        wave.addCurve(
-          to: CGPoint(x: w, y: h * (0.07 + offset)),
-          control1: CGPoint(x: w * 0.38, y: h * (1.35 + offset)),
-          control2: CGPoint(x: w * 0.76, y: h * (0.13 + offset)))
-        wave.addLine(to: CGPoint(x: w, y: h))
-        wave.addLine(to: CGPoint(x: 0, y: h))
-        wave.closeSubpath()
-        let colors: [Color] = [.cyan, .indigo, .purple]
-        context.fill(
-          wave,
-          with: .linearGradient(
-            Gradient(colors: [colors[i].opacity(0.43), .clear, colors[i].opacity(0.32)]),
-            startPoint: CGPoint(x: 0, y: h), endPoint: CGPoint(x: w, y: 0)))
-        context.stroke(wave, with: .color(.white.opacity(0.09)), lineWidth: 1)
-      }
+    LinearGradient(
+      colors: [
+        Color(red: 0.10, green: 0.19, blue: 0.29), Color(red: 0.09, green: 0.28, blue: 0.34),
+      ], startPoint: .topLeading, endPoint: .bottomTrailing
+    )
+    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.white.opacity(0.14)))
+  }
+}
+
+extension View {
+  @ViewBuilder fileprivate func primaryAction() -> some View {
+    if #available(macOS 26, *) {
+      buttonStyle(.glassProminent)
+    } else {
+      buttonStyle(.borderedProminent)
+    }
+  }
+
+  @ViewBuilder fileprivate func sidebarGlass() -> some View {
+    let shape = RoundedRectangle(cornerRadius: 22)
+    if #available(macOS 26, *) {
+      background { Color.clear.glassEffect(.regular, in: shape) }
+    } else {
+      background(.regularMaterial, in: shape)
     }
   }
 }
@@ -242,6 +239,7 @@ private struct ActionIcon: View, Equatable {
 
 struct Editor: View {
   @ObservedObject var s: Store
+  @ObservedObject private var updates = Updates.shared
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.accessibilityReduceTransparency) private var opaque
@@ -249,9 +247,13 @@ struct Editor: View {
   private var paper: Color { Color(nsColor: .controlBackgroundColor) }
   var body: some View {
     HStack(spacing: 0) {
-      sidebar.frame(width: 252).background(
-        opaque ? AnyShapeStyle(paper) : AnyShapeStyle(.regularMaterial))
-      Divider()
+      sidebar.frame(width: 236).sidebarGlass()
+        .overlay(
+          RoundedRectangle(cornerRadius: 22).strokeBorder(.primary.opacity(0.08)).allowsHitTesting(
+            false)
+        )
+        .padding(8)
+      Spacer().frame(width: 1)
       Group {
         if s.page == "Gestures" { gestureEditor } else { preferences }
       }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -259,18 +261,13 @@ struct Editor: View {
         .padding(.horizontal, 28).padding(.vertical, 24).frame(width: 604)
     }.frame(height: 658)
       .background {
-        ZStack {
-          Color(nsColor: .windowBackgroundColor)
-          if !opaque {
-            LinearGradient(
-              colors: [.blue.opacity(0.16), .indigo.opacity(0.06), .clear], startPoint: .topLeading,
-              endPoint: .bottomTrailing)
-            RadialGradient(
-              colors: [.purple.opacity(0.1), .clear], center: .topTrailing, startRadius: 0,
-              endRadius: 430)
-          }
-        }.ignoresSafeArea()
+        if !opaque {
+          RadialGradient(
+            colors: [.teal.opacity(0.14), .clear], center: .topLeading, startRadius: 0,
+            endRadius: 460)
+        }
       }
+      .background(.regularMaterial)
   }
 
   private var gestureEditor: some View {
@@ -301,7 +298,7 @@ struct Editor: View {
           }
         }
         Spacer()
-        Button("Save gesture") { s.save() }.buttonStyle(.borderedProminent).controlSize(.large)
+        Button("Save gesture") { s.save() }.primaryAction().controlSize(.large)
           .keyboardShortcut("s").disabled(!s.draft.valid || s.teaching)
       }
 
@@ -309,13 +306,13 @@ struct Editor: View {
   }
 
   private var sidebar: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 9) {
         Image(nsImage: NSImage(named: "Tactra") ?? NSApp.applicationIconImage).resizable().frame(
           width: 38, height: 38
         )
         .accessibilityHidden(true)
-        Text("Tactra").font(.title2.bold())
+        Text("Tactra").font(.title2.weight(.semibold))
         Spacer()
         Toggle("Enable gestures", isOn: $s.enabled).labelsHidden().toggleStyle(.switch)
           .help("Enable or pause gestures").onChange(of: s.enabled) { _, _ in s.configure() }
@@ -351,7 +348,7 @@ struct Editor: View {
               HStack(spacing: 9) {
                 ActionIcon(action: rule.action, app: rule.app).equatable().accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                  Text(rule.name).fontWeight(.medium).lineLimit(1)
+                  Text(rule.name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                   Text(
                     "\(rule.zone) · \(rule.trace.fingers) finger\(rule.trace.fingers == 1 ? "" : "s")"
                   ).font(.subheadline).foregroundStyle(.secondary)
@@ -374,9 +371,12 @@ struct Editor: View {
         }
       }
       Divider()
+      nav(
+        "Updates", "arrow.triangle.2.circlepath",
+        updates.available == nil ? .secondary : .accentColor)
       nav("General", "gearshape.fill", .secondary)
         .keyboardShortcut(",", modifiers: .command)
-    }.padding(.horizontal, 14).padding(.vertical, 23)
+    }.padding(.horizontal, 12).padding(.vertical, 16)
   }
 
   private func nav(_ name: String, _ icon: String, _ color: Color) -> some View {
@@ -390,21 +390,51 @@ struct Editor: View {
     } label: {
       HStack(spacing: 10) {
         Image(systemName: icon).font(.title3).foregroundStyle(color).frame(width: 24)
-        Text(name).fontWeight(.medium)
+        Text(name).fontWeight(s.page == name ? .semibold : .regular)
         Spacer()
+        if name == "Updates", updates.available != nil {
+          Text("New").font(.caption.bold()).foregroundStyle(.white).padding(.horizontal, 8).padding(
+            .vertical, 3
+          ).background(Color.accentColor, in: Capsule())
+        }
       }.padding(10).background(
         s.page == name ? Color.accentColor.opacity(0.17) : Color.clear,
         in: RoundedRectangle(cornerRadius: 10)
-      ).contentShape(Rectangle())
+      ).contentShape(Rectangle()).animation(
+        reduceMotion ? nil : .easeOut(duration: 0.14), value: s.page)
     }.buttonStyle(.plain).accessibilityAddTraits(s.page == name ? .isSelected : [])
   }
 
   private var preferences: some View {
     VStack(alignment: .leading, spacing: 20) {
-      Text(s.page).font(.largeTitle.bold())
-      if s.page == "General" {
-        Text("Choose how Tactra responds to your keyboard and trackpad.").foregroundStyle(
-          .secondary)
+      Text(s.page).font(.system(size: 23, weight: .semibold))
+      if s.page == "Updates" {
+        settingsGroup {
+          HStack(spacing: 14) {
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 4) {
+              Text("Tactra").font(.title2.weight(.semibold))
+              Text("Installed build · " + updates.installed.prefix(7)).foregroundStyle(.secondary)
+            }
+            Spacer()
+            if updates.busy { ProgressView().controlSize(.small) }
+          }
+          Divider()
+          Text(updates.status).font(.headline).fixedSize(horizontal: false, vertical: true)
+          HStack {
+            Button("Check for Updates") { updates.run() }
+            Spacer()
+            Button("Update the App") { updates.run(install: true) }
+              .primaryAction().disabled(updates.available == nil || s.teaching || s.keyDown)
+          }.disabled(updates.busy)
+        }
+        Text(
+          "Tactra checks GitHub when you open the app or reconnect. Updating builds the latest main branch and restarts Tactra. Save any gesture edits first."
+        ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        Link(
+          "View changes on GitHub",
+          destination: URL(string: "https://github.com/Dharmit-Parmar/Tactra/commits/main/")!)
+      } else if s.page == "General" {
         settingsGroup {
           Picker("Modifier", selection: $s.modifier) {
             ForEach(Store.keys.keys.sorted(), id: \.self) { Text($0) }
@@ -630,9 +660,10 @@ struct Editor: View {
                       Image(nsImage: Feedback.shared.icon(path)).resizable().frame(
                         width: 31, height: 31)
                     }
-                    Text(name).lineLimit(1).truncationMode(.tail)
-                  }.frame(maxWidth: .infinity).frame(height: 72).background(
-                    .blue.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
+                    Text(name).font(.subheadline).lineLimit(1).truncationMode(.middle).padding(
+                      .horizontal, 4)
+                  }.frame(minWidth: 0, maxWidth: .infinity).frame(height: 72).background(
+                    Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).help("\(edge) section \(i+1) · \(name)")
                 Button("Clear") { s.strips[row].apps[i] = "" }.buttonStyle(.borderless).disabled(
                   path.isEmpty)
@@ -676,10 +707,12 @@ struct Editor: View {
       VStack(alignment: .leading, spacing: 4) {
         HStack(spacing: 6) {
           Image(systemName: "pencil").foregroundStyle(.secondary).accessibilityHidden(true)
-          TextField("Name your gesture", text: $s.draft.name).font(.title.bold()).textFieldStyle(
+          TextField("Name your gesture", text: $s.draft.name, axis: .vertical).font(
+            .system(size: 20, weight: .semibold)
+          ).lineLimit(1...2).frame(minWidth: 0, maxWidth: .infinity).textFieldStyle(
             .plain
           )
-          .accessibilityLabel("Gesture name").help("Click to rename")
+          .accessibilityLabel("Gesture name").help(s.draft.name)
         }
         if s.keyDown {
           Label("\(s.modifier) held · \(s.live.count) points", systemImage: "hand.draw.fill")
@@ -708,8 +741,8 @@ struct Editor: View {
           systemImage: s.teaching ? "stop.circle.fill" : "record.circle"
         )
         .symbolRenderingMode(.palette).foregroundStyle(.primary, .red)
-      }.controlSize(.large)
-    }.frame(height: 54)
+      }.controlSize(.large).fixedSize()
+    }.frame(minHeight: 54)
   }
 
   private var trackpad: some View {
@@ -789,11 +822,12 @@ struct Editor: View {
                   s.draft.app.isEmpty
                     ? "Choose app…"
                     : URL(fileURLWithPath: s.draft.app).deletingPathExtension().lastPathComponent
-                ).lineLimit(1)
-              }
-            }.frame(maxWidth: 166, alignment: .leading).help("Choose an application")
+                ).lineLimit(1).truncationMode(.middle).frame(
+                  minWidth: 0, maxWidth: .infinity, alignment: .leading)
+              }.frame(width: 156)
+            }.help(s.draft.app.isEmpty ? "Choose an application" : s.draft.app)
           }
-        }.fixedSize(horizontal: true, vertical: false)
+        }
       }.frame(height: 48)
       Divider()
       HStack {
