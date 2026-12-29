@@ -1,0 +1,76 @@
+name: Release Tactra
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tactra-release
+  cancel-in-progress: false
+jobs:
+  mac:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-apple-darwin
+      - run: ./check.sh
+      - run: ./mac/package.sh
+      - run: ./tests/update-mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mac
+          path: |
+            build/Tactra.dmg
+            build/Tactra-macOS.zip
+          if-no-files-found: error
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: ./windows/build.ps1
+      - name: Test gesture recognition and package setup
+        run: |
+          dotnet build tests/windows/WindowsCheck.csproj -c Release -o target/checks
+          if ($LASTEXITCODE) { throw 'Test build failed' }
+          Copy-Item target/runtime/tactra_core.dll target/checks
+          dotnet target/checks/WindowsCheck.dll
+          if ($LASTEXITCODE) { throw 'Gesture checks failed' }
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) {
+            choco install nsis -y --no-progress
+          }
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" windows/setup.nsi
+          if ($LASTEXITCODE) { throw 'Packaging failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows
+          path: build/Tactra-Setup-x64.exe
+          if-no-files-found: error
+  publish:
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish both installers and Mac update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$GITHUB_SHA"
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/commits/main" --jq .sha)" = "$GITHUB_SHA" || exit 0
+          if ! gh release view "$tag" -R "$repo" >/dev/null 2>&1; then
+            gh release create "$tag" -R "$repo" --target "$GITHUB_SHA" --draft \
+              --title "Tactra · ${GITHUB_SHA:0:7}" \
+              --notes "Mac users, download Tactra.dmg and drag Tactra into Applications. Windows users, run Tactra-Setup-x64.exe. The ZIP is for in-app updates. These builds are not notarized or publisher-signed."
+          fi
+          test "$(gh release view "$tag" -R "$repo" --json isDraft -q .isDraft)" = true || exit 0
+          gh release upload "$tag" -R "$repo" --clobber Tactra.dmg Tactra-macOS.zip Tactra-Setup-x64.exe
+          gh release edit "$tag" -R "$repo" --draft=false --latest
