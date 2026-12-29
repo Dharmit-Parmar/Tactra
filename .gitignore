@@ -1,0 +1,38 @@
+# Rust, Swift and Win32 build products
+/target/
+/build/
+.build/
+DerivedData/
+*.dSYM/
+*.pdb
+*.obj
+*.o
+
+# Local editor and system state
+.DS_Store
+Thumbs.db
+Desktop.ini
+xcuserdata/
+*.xcuserstate
+.idea/
+.vscode/
+
+# Diagnostics, secrets and signing material
+*.log
+*.crash
+*.ips
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.key
+*.mobileprovision
+
+# Working notes and generated code maps
+/AGENTS.md
+/STATUS.md
+/VISION.md
+/PRODUCT.md
+/.graphifyignore
+/graphify-out/

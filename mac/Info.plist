@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Tactra</string>
+<key>CFBundleIdentifier</key><string>dev.tactra.desktop</string>
+<key>CFBundleName</key><string>Tactra</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>2</string>
+<key>NSAccessibilityUsageDescription</key><string>Tactra uses Accessibility to hold the pointer still during gestures in other apps and send assigned media keys.</string>
+<key>CFBundleIconFile</key><string>Tactra.icns</string>
+<key>NSHighResolutionCapable</key><true/>
+</dict></plist>
