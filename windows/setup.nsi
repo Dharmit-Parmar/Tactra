@@ -15,15 +15,35 @@ RequestExecutionLevel user
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 
+Function CloseTactra
+  System::Call 'kernel32::OpenEventW(i 2, i 0, w "Local\Tactra.Install") p.r0'
+  StrCmp $0 0 finished
+  MessageBox MB_OKCANCEL "Tactra is running. Save any gesture edits, then click OK to close it and continue." /SD IDCANCEL IDOK proceed
+  System::Call 'kernel32::CloseHandle(p r0)'
+  Abort
+  proceed:
+  System::Call 'kernel32::SetEvent(p r0)'
+  System::Call 'kernel32::CloseHandle(p r0)'
+  Sleep 1000
+  finished:
+FunctionEnd
+
 Section
+  Call CloseTactra
   SetOutPath "$INSTDIR"
   File /oname=Tactra.new "..\build\Tactra.exe"
   IfFileExists "$INSTDIR\Tactra.exe" 0 install
+  Delete "$INSTDIR\Tactra.old"
+  StrCpy $1 20
   retry:
     ClearErrors
     Rename "$INSTDIR\Tactra.exe" "$INSTDIR\Tactra.old"
     IfErrors 0 install
-    MessageBox MB_RETRYCANCEL "Quit Tactra from the system tray and retry." IDRETRY retry
+    Sleep 250
+    IntOp $1 $1 - 1
+    IntCmp $1 0 blocked blocked retry
+    blocked:
+    MessageBox MB_RETRYCANCEL "Windows cannot replace Tactra.exe. Open the hidden icons beside the clock, right-click Tactra and select Quit Tactra. Then retry." /SD IDCANCEL IDRETRY retry
     Delete "$INSTDIR\Tactra.new"
     Abort
   install:

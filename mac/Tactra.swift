@@ -443,10 +443,8 @@ struct Editor: View {
             Picker("Build", selection: $updates.selected) {
               ForEach(updates.versions, id: \.self) { line in
                 let id = String(line.prefix(40))
-                Text(
-                  String(line.dropFirst(41).prefix(10)) + " · " + id.prefix(7) + " · "
-                    + line.dropFirst(52).prefix(32)
-                ).tag(id)
+                let date = String(line.dropFirst(41).prefix(10))
+                Text("\(date) · \(id.prefix(7))").tag(id)
               }
             }.frame(maxWidth: 490)
             Text(

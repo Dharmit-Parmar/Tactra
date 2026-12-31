@@ -22,12 +22,21 @@ namespace Tactra;
 public partial class App : Application
 {
     Mutex? singleton;
+    readonly EventWaitHandle reopen = new(false, EventResetMode.AutoReset, @"Local\Tactra.Reopen");
+    readonly EventWaitHandle installing = new(false, EventResetMode.AutoReset, @"Local\Tactra.Install");
     protected override void OnStartup(StartupEventArgs args)
     {
         base.OnStartup(args);
         singleton = new Mutex(true, @"Local\Tactra.Desktop", out bool fresh);
-        if (!fresh) { Shutdown(); return; }
-        try { MainWindow = new Editor(Settings.Load()); MainWindow.Show(); }
+        if (!fresh) { reopen.Set(); Shutdown(); return; }
+        try
+        {
+            var editor = new Editor(Settings.Load());
+            MainWindow = editor;
+            ThreadPool.RegisterWaitForSingleObject(reopen, (_, _) => Dispatcher.InvokeAsync(editor.Restore), null, Timeout.Infinite, false);
+            ThreadPool.RegisterWaitForSingleObject(installing, (_, _) => Dispatcher.InvokeAsync(editor.Quit), null, Timeout.Infinite, false);
+            editor.Show();
+        }
         catch (Exception ex) { MessageBox.Show(ex.Message, "Tactra could not start"); Shutdown(1); }
     }
 }
@@ -91,10 +100,10 @@ sealed partial class Editor : Window
         logo = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? (System.Drawing.Icon)System.Drawing.SystemIcons.Application.Clone();
         Icon = IconImage(logo);
         tray = new Forms.NotifyIcon { Icon = logo, Text = "Tactra", Visible = true, ContextMenuStrip = new Forms.ContextMenuStrip() };
-        tray.DoubleClick += (_, _) => Restore();
+        tray.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Restore(); };
         tray.ContextMenuStrip.Items.Add("Open Tactra", null, (_, _) => Restore());
         tray.ContextMenuStrip.Items.Add("Pause or resume gestures", null, (_, _) => Enable(!s.Enabled));
-        tray.ContextMenuStrip.Items.Add("Quit Tactra", null, (_, _) => { quitting = true; Close(); });
+        tray.ContextMenuStrip.Items.Add("Quit Tactra", null, (_, _) => Quit());
         var layout = new DockPanel { Margin = new(10) };
         var left = Panel(new ScrollViewer { Content = sidebar, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, 16);
         left.Width = 238; DockPanel.SetDock(left, Dock.Left); layout.Children.Add(left);
@@ -133,6 +142,13 @@ sealed partial class Editor : Window
         Loaded += async (_, _) =>
         {
             Select(s.Rules.Count - 1);
+            if (!s.SetupSeen)
+            {
+                s.SetupSeen = true;
+                Enable(MessageBox.Show(this,
+                    $"Enable gestures while Tactra is running?\n\nHold {KeyName} and draw an L in the center to try Calculator. Windows does not require a separate permission prompt. Edge controls need a compatible touchpad.\n\nClosing the window keeps Tactra in the tray. You can pause gestures at any time.",
+                    "Welcome to Tactra", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes);
+            }
             StartChecks();
             await hardware.Discover();
             if (IsVisible && page != "Gestures") Render();
@@ -157,7 +173,8 @@ sealed partial class Editor : Window
             e.Handled = true;
         };
     }
-    void Restore() { Show(); WindowState = WindowState.Normal; Render(); Activate(); }
+    internal void Quit() { quitting = true; Close(); }
+    internal void Restore() { Show(); WindowState = WindowState.Normal; Render(); Activate(); }
     void Persist() { try { s.Save(); } catch (Exception ex) { status.Text = "Cannot save settings. " + ex.Message; } }
     void Enable(bool enabled) { s.Enabled = enabled; StopRecording(); Persist(); Render(); }
     void StopRecording() { engine.Teaching = null; input.Register(); HideHud(); }
@@ -226,9 +243,11 @@ sealed partial class Editor : Window
     void Render()
     {
         sidebar.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
-        var enabled = Toggle("", s.Enabled, Enable);
+        var enabled = Toggle("Enable gestures", s.Enabled, Enable);
         enabled.ToolTip = "Enable gestures"; System.Windows.Automation.AutomationProperties.SetName(enabled, "Enable gestures");
-        sidebar.Children.Add(Pair(Line(Picture(Icon, 36), Text("Tactra", 18, ink, true)), enabled));
+        sidebar.Children.Add(Line(Picture(Icon, 36), Text("Tactra", 18, ink, true)));
+        enabled.Margin = new(6, 12, 0, 12);
+        sidebar.Children.Add(enabled);
         void Tab(object title, bool active, Action click)
         {
             var b = Btn(title, click); b.HorizontalContentAlignment = HorizontalAlignment.Stretch;

@@ -39,6 +39,7 @@ sealed class ControlSettings
 
 sealed class Settings
 {
+    public bool SetupSeen { get; set; }
     public bool Enabled { get; set; }
     public bool Lock { get; set; } = true;
     public int Modifier { get; set; } = 0xA3;
@@ -63,6 +64,7 @@ sealed class Settings
                 s.Levels.Any(x => x.Fingers is < 1 or > 3 || x.Width is < .08 or > .32 || x.Speed is < .25 or > 3) ||
                 s.Rules.Any(x => x.Path.Length is < 2 or > 8192 || x.Path.Length % 2 != 0 || x.Fingers is < 1 or > 3 || string.IsNullOrWhiteSpace(x.Name)))
                 throw new InvalidDataException("Invalid gesture settings.");
+            if (s.Enabled) s.SetupSeen = true;
             return s;
         }
         var fresh = new Settings();

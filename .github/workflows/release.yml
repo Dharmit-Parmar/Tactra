@@ -49,6 +49,8 @@ jobs:
           }
           & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" windows/setup.nsi
           if ($LASTEXITCODE) { throw 'Packaging failed' }
+      - name: Install, reopen from tray and reinstall
+        run: ./tests/windows/install.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: Windows
