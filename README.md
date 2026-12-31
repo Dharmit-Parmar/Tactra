@@ -31,7 +31,7 @@ For background control, choose **General → Open Accessibility Settings**. Turn
 
 Tactra checks GitHub Releases when it opens and reconnects. In **Updates**, use **Check for Updates** at any time. Save your edits and choose **Update the App**. The app verifies the download against GitHub’s SHA-256 digest. On Mac it replaces the app in a writable folder and restarts. On Windows it opens setup. Complete the installer to reopen Tactra. No Git checkout, developer tools or administrator installation is needed for a per-user copy.
 
-**Version history** lets you install an earlier compatible release from the most recent 50 releases. Versions share local preferences. New settings may be unreadable by older builds. The first release has no earlier version to select.
+**Version history** lets you install an earlier compatible release from the most recent 50 releases. Versions share local preferences. New settings may be unreadable by older builds. The oldest supported release is `92c6ca1`, the first with in-app updates. Select a build and choose **Roll Back**. The transfer shows download size and percentage. Retry to resume a partial download. Tactra keeps up to three recent packages locally and verifies each before installation.
 
 ## Gesture guide
 

@@ -33,3 +33,16 @@ $quit.Set() | Out-Null
 $quit.Dispose()
 if (!$app.WaitForExit(10000)) { throw 'Could not quit for update' }
 Install-Tactra
+
+# The packaged artifact is already built. Compile the progress test in an isolated copy.
+Copy-Item windows windows-test -Recurse
+Copy-Item tests/windows/UpdateSmoke.cs windows-test
+$source = 'windows-test/App.xaml.cs'
+(Get-Content $source -Raw).Replace('StartChecks();', 'CheckTransfers(); return;') | Set-Content $source
+dotnet build windows-test/Tactra.csproj -c Release -o target/transfer-test
+if ($LASTEXITCODE) { throw 'Progress test build failed' }
+$test = Start-Process target/transfer-test/Tactra.exe -PassThru
+if (!$test.WaitForExit(45000) -or $test.ExitCode -ne 0) {
+    if (Test-Path transfer-error.txt) { Get-Content transfer-error.txt }
+    throw 'Windows update or rollback progress failed'
+}

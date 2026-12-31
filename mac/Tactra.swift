@@ -417,10 +417,11 @@ struct Editor: View {
               Text("Installed build · " + updates.installed.prefix(7)).foregroundStyle(.secondary)
             }
             Spacer()
-            if updates.busy { ProgressView().controlSize(.small) }
+
           }
           Divider()
           Text(updates.status).font(.headline).fixedSize(horizontal: false, vertical: true)
+          if updates.total > 0 { TransferMeter(bytes: updates.received, total: updates.total) }
           HStack {
             Button("Check for Updates") { updates.run() }
             Spacer()
@@ -439,19 +440,21 @@ struct Editor: View {
               updates.run(.versions)
             }
           }
+          Text("Rollback starts at 92c6ca1, the first build with in-app updates.").font(.callout).foregroundStyle(.secondary)
           if !updates.versions.isEmpty {
             Picker("Build", selection: $updates.selected) {
               ForEach(updates.versions, id: \.self) { line in
                 let id = String(line.prefix(40))
                 let date = String(line.dropFirst(41).prefix(10))
-                Text("\(date) · \(id.prefix(7))").tag(id)
+                let suffix = id == updates.installed ? " · Installed" : ""
+                Text("\(date) · \(id.prefix(7))\(suffix)").tag(id)
               }
             }.frame(maxWidth: 490)
             Text(
               "Installing a version replaces this copy of Tactra. Your preferences are shared across versions."
             ).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button("Install Selected Version") { updates.run(.history) }.disabled(
-              s.keyDown || s.teaching || updates.selected.isEmpty)
+            Button(updates.rollingBack ? "Roll Back to Selected Version" : "Install Selected Version") { updates.run(.history) }.disabled(
+              s.keyDown || s.teaching || updates.selected.isEmpty || updates.selected == updates.installed)
           }
         }.disabled(updates.busy)
         Link(
