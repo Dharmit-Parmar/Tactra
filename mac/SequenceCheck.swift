@@ -17,6 +17,8 @@ enum Levels {
 @main struct SequenceCheck {
   @MainActor static func main() {
     _ = NSApplication.shared
+    precondition(Updates.defaultVersion(1, count: 3) == 0)
+    precondition(Updates.defaultVersion(0, count: 3) == 1)
     let s = Store()
     s.mousePressed = { false }
     s.pausePointer = false
@@ -118,6 +120,13 @@ enum Levels {
     s.contact(0.1, 0.4, 1, id: 600)
     precondition(s.live.count == 0)
     s.release()
-    print("100 rapid sequences passed")
+    let calculator = "/System/Applications/Calculator.app"
+    s.strips = [AppStrip([calculator]), AppStrip([])]
+    let cached = Feedback.shared.icon(calculator)
+    precondition(cached === Feedback.shared.icon(calculator))
+    s.strips[0].count = 0
+    precondition(s.strips[0].apps[0] == calculator)
+    precondition(cached !== Feedback.shared.icon(calculator))
+    print("100 rapid sequences and strip cache checks passed")
   }
 }

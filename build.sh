@@ -10,6 +10,7 @@ revision=${TACTRA_COMMIT:-$(git rev-parse HEAD 2>/dev/null || echo unknown)}
 plutil -insert TactraCommit -string "$revision" "$app/Info.plist"
 cp mac/update.sh "$app/Resources/"
 cp mac/Tactra.icns "$app/Resources/"
+cp docs/icon.png "$app/Resources/TactraPreview.png"
 compile() {
   swiftc -target "$1-apple-macosx14.0" -O -whole-module-optimization -import-objc-header mac/Bridge.h mac/Gesture.swift mac/Pad.swift mac/Levels.swift mac/Feedback.swift mac/Store.swift mac/Updates.swift mac/Tactra.swift "$2" -o "$3"
 }

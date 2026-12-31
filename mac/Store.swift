@@ -56,7 +56,7 @@ final class Store: ObservableObject {
   }
   @Published var strips: [AppStrip] = [] {
     didSet {
-      Feedback.shared.prepare(strips.flatMap { $0.apps })
+      Feedback.shared.prepare(strips.flatMap { $0.visible })
       if let data = try? JSONEncoder().encode(strips) {
         UserDefaults.standard.set(data, forKey: "edgeStrips")
       }
@@ -244,7 +244,7 @@ final class Store: ObservableObject {
     }
     draft = rules.first(where: { $0.action == "Open app" }) ?? rules.first ?? Rule()
     if let key = prefs.string(forKey: "modifier"), Self.keys[key] != nil { modifier = key }
-    Feedback.shared.prepare(strips.flatMap { $0.apps })
+    Feedback.shared.prepare(strips.flatMap { $0.visible })
     let threshold = prefs.float(forKey: "threshold")
     if (0.07...0.2).contains(threshold) { tolerance = threshold }
     cursor.pressed = { [weak self] in

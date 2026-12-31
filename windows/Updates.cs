@@ -113,7 +113,7 @@ sealed partial class Editor
             versions.Clear(); selection = 0;
             foreach (var release in (releases ?? []).OrderByDescending(r => r.id))
             {
-                if (release.id < 502497905 || release.draft || release.prerelease || !release.tag_name.StartsWith("build-", StringComparison.Ordinal)) continue;
+                if (release.id < 505441625 || release.draft || release.prerelease || !release.tag_name.StartsWith("build-", StringComparison.Ordinal)) continue;
                 var id = release.tag_name[6..];
                 var asset = release.assets.FirstOrDefault(a => a.name == Package);
                 if (asset == null || asset.size <= 0) continue;
@@ -122,7 +122,7 @@ sealed partial class Editor
                 versions.Add((id, new string((release.published_at ?? "").Take(10).ToArray()) + " · " + id[..7], digest[7..], asset.size));
             }
             currentIndex = versions.FindIndex(v => v.id == installed);
-            selection = currentIndex >= 0 && currentIndex + 1 < versions.Count ? currentIndex + 1 : 0;
+            selection = DefaultVersion(currentIndex, versions.Count);
             newer = currentIndex > 0;
             if (currentIndex < 0 && versions.Count > 0)
             {
@@ -175,6 +175,8 @@ sealed partial class Editor
         fill.SizeChanged += (_, _) => tip.RenderTransform = new TranslateTransform(fill.ActualWidth - 5, 0);
         return track;
     }
+    static int DefaultVersion(int current, int count) => current == 0 && count > 1 ? 1 : 0;
+
     void Updates()
     {
         var check = Btn("Check for Updates", () => CheckVersions()); check.IsEnabled = !checking;
@@ -184,11 +186,11 @@ sealed partial class Editor
         if (transferSize > 0) Add(TransferMeter(info));
         if (versions.Count > 0)
         {
-            var pick = Pick(versions.Select(x => x.label + (x.id == installed ? " · Installed" : "")).ToArray(), selection, i => { selection = i; Render(); });
+            var pick = Pick(versions.Select(x => x.label + (x.id == installed ? " · Installed" : x.id == versions[0].id ? " · Latest" : "")).ToArray(), selection, i => { selection = i; Render(); });
             var install = Btn(currentIndex >= 0 && selection > currentIndex ? "Roll Back" : "Install Version", () => CheckVersions(selection));
             pick.IsEnabled = !checking;
             install.IsEnabled = !checking && versions[selection].id != installed;
-            Group(Text("Version history", 17, ink, true), Pair(pick, install), Text("Rollback starts at 92c6ca1, the first build with in-app updates.", 13, muted));
+            Group(Text("Version history", 17, ink, true), Pair(pick, install), Text("Rollback starts at 0a0be97. Earlier builds can miss updates after rollback.", 13, muted));
         }
         var note = Text("Save your edits first. Tactra closes when setup starts. Complete setup to reopen it with your saved settings.", 13, muted);
         note.TextWrapping = TextWrapping.Wrap; Add(note);

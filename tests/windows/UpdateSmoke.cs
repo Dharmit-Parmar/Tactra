@@ -41,11 +41,21 @@ sealed partial class Editor
     {
         try
         {
+            s.Strips[0].Count = 2;
+            Hover(0, 1, 1);
+            HideHud();
+            if (hud.Content != null || cells[1] != null || shifts[1] != null || scales[1] != null)
+                throw new Exception("Hidden strip still holds its visual tree");
+            ClearPage();
+            if (pad.Parent != null || pad.Children.Count != 0 || body.Children.Count != 0)
+                throw new Exception("Editor retained the old preview");
             Navigate("Updates");
             versions.Add((new string('a',40), "New", "", 0));
             versions.Add((installed, "Installed", "", 0));
             versions.Add((new string('b',40), "Previous", "", 0));
             currentIndex = 1;
+            if (DefaultVersion(currentIndex, versions.Count) != 0 || DefaultVersion(0, versions.Count) != 1)
+                throw new Exception("Wrong version selected after rollback");
             newer = true;
             foreach (int index in new[] { 0, 2 })
             {

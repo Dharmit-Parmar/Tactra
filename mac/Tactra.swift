@@ -3,12 +3,6 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     Updates.shared.start()
-    if let url = Bundle.main.url(forResource: "Tactra", withExtension: "icns"),
-      let icon = NSImage(contentsOf: url)
-    {
-      NSApp.applicationIconImage = icon
-      NSApp.dockTile.display()
-    }
   }
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 }
@@ -71,8 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       Image(nsImage: Self.trayIcon).accessibilityLabel("Tactra")
     }
   }
+  // Keep the full-resolution ICNS for Finder and the Dock only.
+  static let previewIcon = NSImage(named: "TactraPreview") ?? NSApp.applicationIconImage!
   private static let trayIcon: NSImage = {
-    let icon = NSImage(named: "Tactra") ?? NSApp.applicationIconImage!
+    let icon = Tactra.previewIcon
     let image = NSImage(size: NSSize(width: 22, height: 22), flipped: false) { rect in
       icon.draw(in: rect)
       return true
@@ -223,7 +219,7 @@ private struct ActionIcon: View, Equatable {
   }
   var body: some View {
     if action == "Open app" && !app.isEmpty {
-      Image(nsImage: NSWorkspace.shared.icon(forFile: app)).resizable().frame(width: 34, height: 34)
+      Image(nsImage: Feedback.shared.icon(app)).resizable().frame(width: 34, height: 34)
     } else {
       let tint: Color =
         action.hasPrefix("Brightness")
@@ -308,7 +304,7 @@ struct Editor: View {
   private var sidebar: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 9) {
-        Image(nsImage: NSImage(named: "Tactra") ?? NSApp.applicationIconImage).resizable().frame(
+        Image(nsImage: Tactra.previewIcon).resizable().frame(
           width: 38, height: 38
         )
         .accessibilityHidden(true)
@@ -411,7 +407,7 @@ struct Editor: View {
       if s.page == "Updates" {
         settingsGroup {
           HStack(spacing: 14) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 56, height: 56)
+            Image(nsImage: Tactra.previewIcon).resizable().frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 4) {
               Text("Tactra").font(.title2.weight(.semibold))
               Text("Installed build · " + updates.installed.prefix(7)).foregroundStyle(.secondary)
@@ -440,13 +436,13 @@ struct Editor: View {
               updates.run(.versions)
             }
           }
-          Text("Rollback starts at 92c6ca1, the first build with in-app updates.").font(.callout).foregroundStyle(.secondary)
+          Text("Rollback starts at 0a0be97. Earlier builds can miss updates after rollback.").font(.callout).foregroundStyle(.secondary)
           if !updates.versions.isEmpty {
             Picker("Build", selection: $updates.selected) {
               ForEach(updates.versions, id: \.self) { line in
                 let id = String(line.prefix(40))
                 let date = String(line.dropFirst(41).prefix(10))
-                let suffix = id == updates.installed ? " · Installed" : ""
+                let suffix = id == updates.installed ? " · Installed" : id == updates.available ? " · Latest" : ""
                 Text("\(date) · \(id.prefix(7))\(suffix)").tag(id)
               }
             }.frame(maxWidth: 490)

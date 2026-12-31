@@ -20,8 +20,21 @@ sealed partial class Editor
     readonly TextBlock percent = new() { VerticalAlignment = VerticalAlignment.Center, Width = 42, TextAlignment = TextAlignment.Right };
     void HideHud()
     {
-        hide.Stop(); hud.Hide(); shownRow = shownSlot = meter = -1;
+        hide.Stop();
+        hud.Hide();
+        hud.Content = null;
+        if (bar.Parent is StackPanel panel) panel.Children.Clear();
+        ClearStrip();
+        meter = -1;
         feedbackId++;
+    }
+    void ClearStrip()
+    {
+        if (shownRow < 0) return;
+        Array.Clear(cells);
+        Array.Clear(scales);
+        Array.Clear(shifts);
+        shownRow = shownSlot = -1;
     }
     void Present(FrameworkElement content, bool top, bool transient)
     {
@@ -91,7 +104,7 @@ sealed partial class Editor
             if (stamp != feedbackId) return;
             if (meter != kind)
             {
-                shownRow = shownSlot = -1; meter = kind;
+                ClearStrip(); meter = kind;
                 if (bar.Parent is StackPanel previous) previous.Children.Clear();
                 percent.Foreground = Brushes.White; bar.Foreground = accent;
                 Present(Line(Text(names[kind], 13, Brushes.White, true), bar, percent), true, true);

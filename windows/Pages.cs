@@ -32,7 +32,6 @@ sealed partial class Editor
     }
     Border Track(bool drawing)
     {
-        if (pad.Parent is Border old) old.Child = null;
         pad.Background = new LinearGradientBrush(Paint("#192F4A").Color, Paint("#15505A").Color, 30);
         pad.Height = drawing ? 252 : 182;
         pad.SizeChanged -= ResizePad; pad.SizeChanged += ResizePad;
@@ -55,13 +54,25 @@ sealed partial class Editor
         void Place(FrameworkElement shape, double x, double y) { Canvas.SetLeft(shape, x); Canvas.SetTop(shape, y); pad.Children.Add(shape); }
         if (page == "Gestures")
         {
-            var path = engine.Path.Count > 0 ? engine.Path.ToArray() : draft.Path;
-            if (path.Length == 0) { Place(Text("Record a gesture to see its path", 15, Brushes.White), w / 2 - 105, h / 2 - 12); return; }
-            var xs = path.Where((_, i) => i % 2 == 0).ToArray(); var ys = path.Where((_, i) => i % 2 == 1).ToArray();
-            double left = xs.Min(), top = ys.Min(), dx = xs.Max() - left, dy = ys.Max() - top;
+            ReadOnlySpan<float> path = engine.Path.Count > 0
+                ? System.Runtime.InteropServices.CollectionsMarshal.AsSpan(engine.Path) : draft.Path;
+            if (path.IsEmpty) { Place(Text("Record a gesture to see its path", 15, Brushes.White), w / 2 - 105, h / 2 - 12); return; }
+            double left = path[0], rightmost = left, top = path[1], bottom = top;
+            for (int i = 2; i < path.Length; i += 2)
+            {
+                left = Math.Min(left, path[i]);
+                rightmost = Math.Max(rightmost, path[i]);
+                top = Math.Min(top, path[i + 1]);
+                bottom = Math.Max(bottom, path[i + 1]);
+            }
+            double dx = rightmost - left, dy = bottom - top;
             double scale = Math.Min((w - 66) / Math.Max(.001, dx), (h - 66) / Math.Max(.001, dy));
             var line = new Polyline { Stroke = Paint("#90FFEE"), StrokeThickness = 5, StrokeLineJoin = PenLineJoin.Round, StrokeEndLineCap = PenLineCap.Round };
-            for (int i = 0; i < xs.Length; i++) line.Points.Add(new Point(w / 2 + (xs[i] - left - dx / 2) * scale, h / 2 + (ys[i] - top - dy / 2) * scale));
+            var points = new PointCollection(path.Length / 2);
+            for (int i = 0; i < path.Length; i += 2)
+                points.Add(new Point(w / 2 + (path[i] - left - dx / 2) * scale, h / 2 + (path[i + 1] - top - dy / 2) * scale));
+            points.Freeze();
+            line.Points = points;
             pad.Children.Add(line);
             var p = line.Points[0]; var end = line.Points[^1];
             Place(new Ellipse { Stroke = Brushes.White, StrokeThickness = 2, Width = 16, Height = 16 }, p.X - 8, p.Y - 8);

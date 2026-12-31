@@ -66,6 +66,7 @@ final class Feedback: ObservableObject {
   }()
   func hide() {
     dismissal?.invalidate()
+    dismissal = nil
     if panel.isVisible { panel.orderOut(nil) }
   }
   private func present(top: Bool, size: NSSize) {

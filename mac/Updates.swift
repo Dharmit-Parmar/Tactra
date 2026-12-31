@@ -50,6 +50,10 @@ import SwiftUI
   private var hashes = [String: String]()
   static let package = "Tactra-macOS.zip"
 
+  static func defaultVersion(_ current: Int?, count: Int) -> Int {
+    current == 0 && count > 1 ? 1 : 0
+  }
+
   func run(_ action: Action = .check) {
     guard !busy else { return }
     busy = true
@@ -66,8 +70,8 @@ import SwiftUI
           var builds = [String]()
           hashes.removeAll()
           sizes.removeAll()
-          // 92c6ca1 was the first release able to update itself.
-          for release in releases.sorted(by: { $0.id > $1.id }) where release.id >= 502497905 && !release.draft && !release.prerelease {
+          // Earlier builds trust GitHub feed order and can miss updates after rollback.
+          for release in releases.sorted(by: { $0.id > $1.id }) where release.id >= 505441625 && !release.draft && !release.prerelease {
             let id = String(release.tag_name.dropFirst(6))
             guard release.tag_name == "build-" + id, id.utf8.count == 40, id.allSatisfy(\.isHexDigit),
               let asset = release.assets.first(where: { $0.name == Self.package }), asset.size > 0,
@@ -82,7 +86,7 @@ import SwiftUI
           available = nil
           versions = builds
           let current = builds.firstIndex { $0.hasPrefix(installed) }
-          let target = current.flatMap { $0 + 1 < builds.count ? builds[$0 + 1] : nil } ?? builds.first
+          let target = builds.isEmpty ? nil : builds[Self.defaultVersion(current, count: builds.count)]
           selected = String(target?.prefix(40) ?? "")
           if current == nil, let latest {
             status = "Local build. Choose a published version below."

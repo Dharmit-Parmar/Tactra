@@ -70,15 +70,19 @@ sealed partial class Editor : Window
     static ImageSource IconImage(System.Drawing.Icon icon) => Imaging.CreateBitmapSourceFromHIcon(icon.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
     ImageSource AppIcon(string? exe)
     {
-        if (!Settings.Executable(exe)) return IconImage(logo);
+        if (!Settings.Executable(exe)) return Icon;
         if (icons.TryGetValue(exe!, out var image)) return image;
         try
         {
             using var icon = System.Drawing.Icon.ExtractAssociatedIcon(exe!);
-            if (icon != null) return icons[exe!] = IconImage(icon);
+            if (icon != null)
+            {
+                if (icons.Count >= 64) icons.Remove(icons.Keys.First());
+                return icons[exe!] = IconImage(icon);
+            }
         }
         catch (Exception) { }
-        return IconImage(logo);
+        return Icon;
     }
     [DllImport("dwmapi")] static extern int DwmSetWindowAttribute(nint h, int attr, ref int value, int size);
     [DllImport("dwmapi")] static extern int DwmExtendFrameIntoClientArea(nint h, int[] margins);
@@ -156,7 +160,11 @@ sealed partial class Editor : Window
         Closing += (_, e) =>
         {
             if (quitting || Application.Current.Dispatcher.HasShutdownStarted) return;
-            e.Cancel = true; Hide(); StopRecording(); body.Children.Clear(); sidebar.Children.Clear(); icons.Clear();
+            e.Cancel = true;
+            Hide();
+            StopRecording();
+            ClearPage();
+            icons.Clear();
         };
         Closed += (_, _) => { input?.Stop(); tray.Dispose(); logo.Dispose(); Application.Current.Shutdown(); };
         PreviewKeyDown += (_, e) =>
@@ -240,9 +248,20 @@ sealed partial class Editor : Window
         var grid = Pair(slider, label); grid.Children.Insert(1, name); DockPanel.SetDock(name, Dock.Left);
         return grid;
     }
+    void ClearPage()
+    {
+        paintTransfer = null;
+        save = static () => { };
+        if (pad.Parent is Border frame) frame.Child = null;
+        pad.Children.Clear();
+        sidebar.Children.Clear();
+        body.Children.Clear();
+    }
     void Render()
     {
-        sidebar.Children.Clear(); body.Children.Clear(); scroll.ScrollToTop();
+        if (!IsVisible) return;
+        ClearPage();
+        scroll.ScrollToTop();
         var enabled = Toggle("Enable gestures", s.Enabled, Enable);
         enabled.ToolTip = "Enable gestures"; System.Windows.Automation.AutomationProperties.SetName(enabled, "Enable gestures");
         sidebar.Children.Add(Line(Picture(Icon, 36), Text("Tactra", 18, ink, true)));
