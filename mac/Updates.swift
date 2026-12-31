@@ -38,6 +38,7 @@ import SwiftUI
     if Date().timeIntervalSince(lastCheck) > 10 { run() }
   }
 
+  struct Comparison: Decodable { let status: String }
   struct Release: Decodable {
     struct Asset: Decodable { let name: String; let digest: String?; let size: Int64 }
     let id: Int64
@@ -78,11 +79,20 @@ import SwiftUI
             builds.append(id + " " + (release.published_at ?? "").prefix(10) + " Tactra")
           }
           let latest = builds.first.map { String($0.prefix(40)) }
-          available = latest == installed ? nil : latest
+          available = nil
           versions = builds
           let current = builds.firstIndex { $0.hasPrefix(installed) }
           let target = current.flatMap { $0 + 1 < builds.count ? builds[$0 + 1] : nil } ?? builds.first
           selected = String(target?.prefix(40) ?? "")
+          if current == nil, let latest {
+            status = "Local build. Choose a published version below."
+            guard installed.count == 40, installed.allSatisfy(\.isHexDigit),
+              let comparison = URL(string: "https://api.github.com/repos/Dharmit-Parmar/Tactra/compare/\(installed)...\(latest)?per_page=1"),
+              let (data, _) = try? await URLSession.shared.data(from: comparison),
+              (try? JSONDecoder().decode(Comparison.self, from: data))?.status == "ahead"
+            else { return }
+          }
+          available = latest == installed ? nil : latest
           status = available.map { "Update available · " + $0.prefix(7) }
             ?? (latest == nil ? "No compatible release published yet." : "Tactra is up to date.")
         } catch { status = "Couldn’t check GitHub. " + error.localizedDescription }

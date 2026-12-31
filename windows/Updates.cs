@@ -22,6 +22,7 @@ sealed partial class Editor
 {
     const string Repo = "Dharmit-Parmar/Tactra";
     const string Package = "Tactra-Setup-x64.exe";
+    record Comparison(string status);
     record Asset(string name, string? digest, long size);
     record Release(long id, string tag_name, string? published_at, bool prerelease, bool draft, Asset[] assets);
     readonly string installed = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+').Last() ?? "local";
@@ -122,7 +123,16 @@ sealed partial class Editor
             }
             currentIndex = versions.FindIndex(v => v.id == installed);
             selection = currentIndex >= 0 && currentIndex + 1 < versions.Count ? currentIndex + 1 : 0;
-            newer = versions.Count > 0 && versions[0].id != installed;
+            newer = currentIndex > 0;
+            if (currentIndex < 0 && versions.Count > 0)
+            {
+                checkStatus = "Local build. Choose a published version below.";
+                if (installed.Length != 40 || !installed.All(Uri.IsHexDigit)) return;
+                var compare = $"https://api.github.com/repos/{Repo}/compare/{installed}...{versions[0].id}?per_page=1";
+                using var response = await client.GetAsync(compare);
+                if (!response.IsSuccessStatusCode || (await response.Content.ReadFromJsonAsync<Comparison>())?.status != "ahead") return;
+                newer = true;
+            }
             checkStatus = versions.Count == 0 ? "No compatible release published yet." : newer ? "An update is available." : "Tactra is up to date.";
         }
         catch (OperationCanceledException) { checkStatus = "Connection timed out. Retry to resume your download."; }
